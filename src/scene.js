@@ -29,6 +29,7 @@ for(const [key,{v,i}] of Object.entries(shapes)){
  geo.setAttribute('position',new T.Float32BufferAttribute(v,3))
  geo.setIndex(i);geo.computeVertexNormals();forms[key]=geo
 }
+forms.Canopy=landmark.crown
 // Painted swatches. A repeatable brush engine stamps the same mark across
 // opposite edges of each swatch, allowing the UVs to repeat without seams.
 function paintTile(type){
@@ -318,26 +319,31 @@ function bindSurface(mat){
     vec3 painted=body;
     float edgeGain=.23;
     #if PAINTKIND==2
-      // Warm dabs gather on tops of the tree crowns, with cool green beneath.
-      vec3 leaf=texture2D(canopy,uvp*.242+localGrain.xz*.019).rgb;
-      float fleck=smoothstep(.43,.51,leaf.g);
-      vec3 pine=mix(vec3(.122,.282,.208),vec3(.197,.349,.229),halfTone);
-      vec3 lime=mix(vec3(.378,.518,.183),vec3(.609,.718,.251),sunTone);
-      vec3 leaves=mix(pine,lime,smoothstep(.387,.471,leaf.g+.17*(baseInk.g-.4)+.022*tooth));
-      painted=mix(mix(leaves,leaf,.315),body,.174);
-      painted*=.88+.12*up+.035*fleck;
-      edgeGain=.044;
+      // Each rounded clump: shaded foot, mid green, then a sunlit cap of small dabs.
+      vec3 leaf=texture2D(canopy,uvp*.36+localGrain.xz*.03).rgb;
+      float dab=leaf.g-.42;
+      float own=fract(sin(dot(floor(pos.xz*1.4+.3*wash),vec2(12.9,78.2)))*43758.5);
+      float lit3=lightVal+.75*dab-.05;
+      float bright=clamp(smoothstep(.3,.66,baseInk.g)*.62+.62*own-.2,0.,1.);
+      vec3 foot=mix(vec3(.075,.225,.19),vec3(.165,.35,.185),bright);
+      vec3 mid=mix(vec3(.15,.335,.2),vec3(.4,.57,.19),bright);
+      vec3 cap=mix(vec3(.31,.485,.2),vec3(.71,.81,.28),bright);
+      painted=mix(foot,mid,smoothstep(.12-detail,.2+detail,lit3));
+      painted=mix(painted,cap,smoothstep(.62-detail,.7+detail,lit3));
+      painted=mix(painted,cap*1.12,.6*smoothstep(.93-detail,.99+detail,lit3));
+      edgeGain=.3;
     #elif PAINTKIND==3
       vec2 axis=vec2(pos.x+.18*pos.z,.62*pos.z-1.03*pos.y);
       vec3 stone=texture2D(slate,axis*.167).rgb;
       if(pos.x>6.6&&pos.z<-.43&&pos.y>.47){
-       float crown=smoothstep(3.16,5.12,pos.y+2.98*(stone.g-.4)+wash);
+       float crown=max(smoothstep(3.0,5.0,pos.y+2.98*(stone.g-.4)+wash),.62*smoothstep(.35,2.3,pos.x-10.7-.35*(pos.z+5.1)+1.6*(stone.g-.4))*smoothstep(.7,1.5,pos.y));
        vec3 shale=mix(mix(stone,vec3(.344,.517,.512),.236),vec3(.252,.254,.361)+(stone-.365)*vec3(.34,.56,.57),crown*.844);
        float whorl=texture2D(slate,axis*.154+vec2(.264,.37)).g;
        vec3 coolRock=mix(vec3(.223,.34,.394),vec3(.198,.203,.295),crown);
        float poolMark=1.-smoothstep(.321,.367,whorl+.087*tooth);
        painted=mix(mix(shale,body,.091),coolRock,.565*poolMark)*(.879+.126*halfTone+.044*sunTone);
        painted+=vec3(.029,.019,.013)*(1.-halfTone);
+       painted*=mix(vec3(.74,.72,.86),vec3(1.07,1.08,1.06),smoothstep(-.12,.42,dot(wn,normalize(vec3(-.8,.35,.5)))+.25*wash));
        // Broad basalt cells with darker nuclei follow the flank of the cone.
        if(pos.y>.7){
         vec2 q=vec2(atan(pos.z+5.12,pos.x-10.72)*2.1,pos.y*1.32)+.16*vec2(wash,tooth);
@@ -1085,12 +1091,23 @@ for(let j=0;j<8;j++)rand() // keeps the scenery that follows in place
 seed=1293479181
 // Basalt cone, rim and flowing lava
 function slope(a,t){
- const r=(.96+2.71*pow(t,1.58))*(1+.079*sin(7*a+.5)+.054*cos(12*a)+.026*sin(19*a+t*7))
+ const r=(1.36+2.34*pow(t,1.5))*(1+(.5+.6*t)*(.079*sin(7*a+.5)+.054*cos(12*a)+.026*sin(19*a+t*7)))
  return [10.715+.028*t+r*cos(a)*(.968-.094*cos(a)),.5+5.337*(1-t)+(.152*sin(5*a)+.104*sin(13*a))*(1-t),-5.118-.166*t+(.49-.086*t)*r*sin(a)]
 }
-for(let j=0;j<18;j++)strip((a,k)=>slope(a,(j+1-k)/18),96,j<2?0x794230:j<5?0x41415e:0x436f79)
-strip((a,k)=>k?[10.715+.62*cos(a),5.516,-5.118+.334*sin(a)]:slope(a,0),96,0xff5608)
-cyl(10.715,5.524,-5.118,.704,.043,0xffdc34,lit).scale.z=.357
+{
+ // One continuous skin keeps the light smooth across the ridges.
+ const m=168,n=30,pos=[],col=[],ix=[],bands=[0x794230,0x3d3b57,0x41415e,0x436f79].map(C)
+ for(let j=0;j<=n;j++)for(let i=0;i<m;i++){
+  const t=j/n;pos.push(...slope(i*tau/m,t));bands[t<.06?0:t<.16?1:t<.28?2:3].toArray(col,col.length)
+  if(j){const a=(j-1)*m+i,b=(j-1)*m+(i+1)%m;ix.push(a,b,a+m,b,b+m,a+m)}
+ }
+ const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(col,3))
+ geo.setIndex(ix);geo.computeVertexNormals()
+ const skin=rockWash.clone();skin.vertexColors=true;skin.side=T.DoubleSide
+ const cone3d=new T.Mesh(geo,skin);cone3d.castShadow=cone3d.receiveShadow=true;scene.add(cone3d)
+}
+strip((a,k)=>k?[10.715+.9*cos(a),5.516,-5.118+.42*sin(a)]:slope(a,0),96,0xff5608)
+cyl(10.715,5.524,-5.118,1.02,.043,0xffdc34,lit).scale.z=.46
 const channels=landmark.lava(scene,dryPaint,uniforms.t),channelPoints=channels.flatMap(c=>c.getPoints(40))
 for(let i=0;i<80;i++){
  let a=R(0,tau),p=slope(a,R(.76,1)),r=R(.091,.31)
@@ -1106,6 +1123,17 @@ channels.forEach((path,i)=>{
 })
 
 
+// Activated cells and antibody complexes thrown up with the lava.
+for(const [x,y,z,r] of [[9.72,6.42,-4.62,.17],[11.72,6.3,-4.6,.2],[10.52,6.02,-4.42,.16]])germ(x,y,z,r,0xf59a2c,0xffc65a)
+{
+ const g=group();batch(g,()=>germ(0,0,0,.21,0xe5531d,0xff9a3c));pack(g)
+ update.push(t=>{g.position.set(10.38+.12*sin(t*.9),8.05+.2*sin(t*1.4),-5);g.rotation.set(t*.5,t*.7,0)})
+}
+for(let i=0;i<6;i++){
+ const g=group(),a=i*1.05+.4
+ batch(g,()=>{for(let j=0;j<4;j++)orb(.06*cos(j*2.4),.05*sin(j*2.1),.05*sin(j*2.4),.058,.055,.055,j%2?0x9468dc:0x7a4cc4,gloss)});pack(g)
+ update.push(t=>g.position.set(10.72+(.35+.22*(i%3))*2*cos(a)*.8,6.75+.32*(i%3)+.09*sin(t*1.7+i),-4.75+.3*sin(a)))
+}
 const fire=new T.PointLight(0xff5109,11,7);fire.position.set(10.715,6.42,-5.118);scene.add(fire)
 update.push(t=>fire.intensity=13+3*sin(7*t))
 function halo(){
@@ -1120,7 +1148,7 @@ function glow(x,y,z,r,color,o){
  const s=new T.Sprite(new T.SpriteMaterial({map:dot,color,opacity:o,depthWrite:false,blending:T.AdditiveBlending}))
  s.position.set(x,y,z);s.scale.setScalar(r);scene.add(s);return s
 }
-const ventGlow=glow(10.715,6.246,-5.118,4.8,0xff5c0b,.38);update.push(()=>ventGlow.material.opacity=.219+.658*light)
+const ventGlow=glow(10.715,6.3,-5.118,5.6,0xff5c0b,.38);update.push(()=>ventGlow.material.opacity=.219+.658*light)
 for(let i=0;i<63;i++){
  let g=group(),r=R(.041,.198),a=R(0,tau),ph=rand(),v=R(.38,1.37),h=R(.66,2.42)
  batch(g,()=>{const col=pick([0xffdf31,0xff6824,0xffb20a]);orb(0,0,0,r,r*(i%4?1.05:.62),r,col,hotWash)});pack(g)
@@ -1159,21 +1187,35 @@ function germ(x,y,z,r,c,tip=0xffae45){
 for(let [x,z,r] of [[-14.11,7.36,.162],[-9.75,5.02,.188],[-13.77,6.16,.119],[-10.26,5.57,.116]])germ(x,.54+r,z,r,0xe66526)
 for(let [x,z,a,k] of [[-12.01,5.81,.623,.947],[-11.42,6.07,.96,.33],[-10.584,5.4,2.07,.44],[-9.11,5.49,1.04,.391],[-11.54,9.95,2.09,.388],[-11.21,10.704,-1.24,.374],[-11.61,10.52,-1.15,.32],[-11.81,9.37,.55,.208],[-11.29,9.57,1.96,.467],[-11.971,9.94,1.916,.31],[-10.76,11.13,.887,.293]]){
  let g=group(x,.489+.291*k,z);g.rotation.y=a;g.scale.setScalar(k)
+ for(let j=0;j<18;j++)rand() // keeps the scenery that follows in place
  batch(g,()=>{
- let pts=[[-.6,0,0],[-.26,.16,.03],[.22,.085,0],[.52,.21,0]]
- tube(curve(pts),.226,0x577634,gloss)
- for(let p of [pts[0],pts[3]])orb(...p,.226,.226,.226,0x517524,gloss)
- for(let j=0;j<9;j++)orb(R(-.57,.53),.256,R(-.13,.13),.066,.071,.061,0xc6eb38)
- for(let j=0;j<3;j++)tube(curve([[-.61,0,0],[-.97,-.15,.08*j],[-1.16,0,.18*j],[-1.37,-.18,.26*j]]),.02,0x58b531)
+ // Glossy bent rods: deep green flanks and a broken yellow-green highlight.
+ const big=k>.9,pts=big?[[-.72,0,0],[-.3,.05,.1],[.26,.06,.08],[.78,.02,-.1]]:[[-.82,0,-.12],[-.34,.03,.12],[.3,.03,.12],[.82,0,-.14]],path=curve(pts)
+ const girth=u=>(big?.33*pow(sin(PI*pow(u,.82)),.62)+.03:.2)*pow(max(0,1-pow(abs(2*u-1),big?9:7)),.5)
+ const body=new T.TubeGeometry(path,30,1,14,false),q=body.attributes.position,v=V()
+ for(let j=0;j<=30;j++){
+  const u=j/30,c=path.getPointAt(u),r=girth(u)
+  for(let m=0;m<=14;m++){const x=j*15+m;v.fromBufferAttribute(q,x).sub(c).multiplyScalar(r).add(c);q.setXYZ(x,v.x,v.y,v.z)}
+ }
+ body.computeVertexNormals();obj(body,big?0x5c9a2f:0x5a9430,0,0,0,1,1,1,gloss)
+ for(let j=0;j<(big?20:5);j++){
+  const u=big?.14+.74*((j*.618)%1):.14+j*.18,p=path.getPointAt(u),r=girth(u),lean=big?-.25+1.05*sin(j*2.4):.18*sin(j*3)
+  const s1=big?.045+.03*abs(sin(j*5)):.07-.012*abs(j-2)
+  const dab=orb(p.x,p.y+.96*r*cos(lean),p.z+.96*r*sin(lean),s1*(big?1.2:1.7),s1*.4,s1,big&&j%4===0?0x2f6426:j%3?0xd3e552:0xf4f3a2,gloss);dab.rotation.x=lean
+ }
+
+ if(big)tube(curve([[-.6,0,.03],[-.95,-.06,.16],[-1.12,-.1,.5],[-1.42,-.14,.52],[-1.62,-.18,.74]]),.07,0x4f8f2e,gloss,24)
  });pack(g);update.push(t=>g.rotation.z=.106*sin(2*t+x))
 }
-for(const [u,v,n] of [[230,940,19],[364,918,16]]){
+// Clumped red cells piled along the path
+for(const [u,v,n,k] of [[230,940,46,1],[364,918,38,.86]]){
+ const cx=(u-960)/50,cz=(v-655)/33
  for(let i=0;i<n;i++){
-  const x=(u-960)/50+.145*(i%4)-.22+(i/n-.5)*.59,z=(v-655)/33+(i/n-.5)*-1.32
-  const m=obj(forms.Corpuscle,i%4===0?0x8e312a:0xb7513c,x,.628+.097*sin(2.4*i)**2,z,.179,.178,.092,gloss)
-  m.rotation.order='YXZ';m.rotation.x=.78;m.rotation.y=-.733+.47*cos(i*4.7)
-  orb(x-.048,m.position.y+.117,z+.031,.038,.014,.026,0xf6ab75)
+  const t=(i+.5)/n-.5,a=i*2.4,w=.25*k*sqrt(max(0,1-(2*t)**2))*sqrt(((i*.618)%1))
+  const r=(.135+.045*sin(i*2.9))*k,lift=.17*k*(1-w/(.25*k))*sqrt(max(0,1-(2*t)**2))
+  obj(bubble,[0xa84a39,0x943a2d,0xb75a46,0x9f4334][i%4],cx+.8*k*t+w*cos(a),.5+r*.62+lift,cz-1.15*k*t+w*sin(a),r*1.12,r*.86,r,cellWash)
  }
+ for(const [a,b] of [[.55,-.72],[-.46,.8]])obj(bubble,0xb5533f,cx+a*k,.57,cz+b*k,.1*k,.075*k,.085*k,cellWash)
 }
 for(const [x,z,k] of [[-14.03,11.269,1],[-13.751,12.942,.722]]){
  obj(forms.Dune,0xd88823,x,.49,z,.562*k,.299*k,.51*k)
@@ -1631,6 +1673,7 @@ seed=2925317704
   let [x,y,z]=side(.29+.62*i/13)
   rod([x+.001,y+.08,z+.226],[x+.179,y+.08,z-.034],.019,iron)
  }
+ {const [x,y,z]=side(.25);const o=box(x+.12,y+.14,z+.12,.42,.36,.36,0x8d8478);o.rotation.y=.8;const lid=box(x+.12,y+.33,z+.12,.47,.05,.41,0xb0a696);lid.rotation.y=.8}
  const cart=group()
  batch(cart,()=>{
   box(0,0,0,.298,.284,.383,0xb29948);box(0,.043,0,.316,.126,.393,0x4d503f)

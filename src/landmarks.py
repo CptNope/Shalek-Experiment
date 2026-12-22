@@ -173,7 +173,7 @@ print('stroma cells',len(stroma))
 
 # ------------------------------------------------------------- volcano
 def slope(a,t):
-    r=(.96+2.71*max(t,0)**1.58)*(1+.079*sin(7*a+.5)+.054*cos(12*a)+.026*sin(19*a+t*7))
+    r=(1.36+2.34*max(t,0)**1.5)*(1+(.5+.6*t)*(.079*sin(7*a+.5)+.054*cos(12*a)+.026*sin(19*a+t*7)))
     return V((10.715+.028*t+r*cos(a)*(.968-.094*cos(a)),.5+5.337*(1-t)+(.152*sin(5*a)+.104*sin(13*a))*(1-t),-5.118-.166*t+(.49-.086*t)*r*sin(a)))
 def spline(pts,n):
     pts=[V(p) for p in pts];pts=[pts[0]*2-pts[1]]+pts+[pts[-1]*2-pts[-2]]
@@ -210,7 +210,6 @@ flow(cone(-.5,-.62,0,1,.08,2.),.2,.17)
 flow(cone(-1.35,-1.25,0,1,.08,.9),.21,.18)
 flow(cone(-2.2,-2.35,0,.95,.08,3.1),.2,.15)
 flow(cone(2.62,2.72,.33,.8,.09,1.),.1,.05)
-flow(cone(1.0,.93,.42,.72,.06,2.),.08,.04)
 flow(cone(-2.75,-2.9,.0,.7,.07,.5),.13,.06)
 blobs=[];heat=[]                         # heat samples: position, radius, distance along flow
 for k,(path,w0,w1) in enumerate(flows):
@@ -219,14 +218,16 @@ for k,(path,w0,w1) in enumerate(flows):
         q=i/len(path)
         if i:run+=(p-path[i-1]).length
         w=mix(w0,w1,q)*.62*(1+.2*sin(run*2.3+k*2)+.13*sin(run*5.7+k)+.55*exp(-((q-1)/.12)**2));p.y=max(p.y,.56)
-        blobs.append((tuple(p),(w,w*.55,w)));heat.append((p,w,run,k))
-# Rim collar and the lobed pools where lava meets the sea.
-for i in range(44):
-    a=i/44*tau;p=slope(a,.012);w=.13+.05*sin(5*a)
-    blobs.append((tuple(p),(w,w,w)));heat.append((p,w,.1*sin(a*9),20))
-    if i%4==0:
-        for t in (.045,.09,.13+.05*sin(a*3)):
-            p=slope(a+.05*sin(i),t);w=.17-.5*t;blobs.append((tuple(p),(w,w*.7,w)));heat.append((p,w,t*5,20))
+        blobs.append((tuple(p),(w,w*.55,w)));blobs.append((tuple(p),(w*1.42,w*.3,w*1.42)));heat.append((p,w,run,k))
+# Lava drapes over the rim: long tongues at each channel, short arcs between.
+mouths=[3.12,2.32,1.8,1.13,.28,-.5,-1.35,-2.2,-2.75]
+for i in range(150):
+    a=i/150*tau
+    reach=.035+.13*max(exp(-((((a-m+pi)%tau)-pi)/.17)**2) for m in mouths)+.012*sin(a*23)
+    for j in range(5):
+        t=reach*j/4;p=slope(a,t);w=.125-.045*j/4
+        blobs.append((tuple(p),(w,w*.8,w)));heat.append((p,w*1.1,t*6+.2*sin(a*9),20))
+# Pools where lava meets the sea. where lava meets the sea.
 def pool(cx,cz,sx,sz,n,s,turn=0):
     for i in range(n):
         a=i*2.39996;d=sqrt((i+.5)/n);x,z=d*sx*cos(a),d*sz*sin(a)
@@ -248,9 +249,18 @@ def under(p):
 used,F=shrink(P,F,[under(p)<.09 for p in P]);P=[P[i] for i in used]
 hp=np.array([tuple(h[0]) for h in heat]);hw=np.array([h[1] for h in heat]);hs=np.array([h[2] for h in heat])
 H=[];S=[]
+# Measure heat across each channel, ignoring depth along the local surface normal.
+def face(p):
+    if p.y<.6:return (0,1,0)
+    from math import atan2
+    t=1-(p.y-.5)/5.337;a=atan2((p.z+5.118+.166*t)/(.49-.086*t),p.x-10.715);t=max(.02,min(.97,t))
+    n=(slope(a,t+.02)-slope(a,t-.02)).cross(slope(a-.03,t)-slope(a+.03,t)).normalized()
+    return tuple(n if n.y>0 else -n)
+hn=np.array([face(h[0]) for h in heat])
 for p in P:
-    d=np.linalg.norm((hp-np.array(tuple(p)))*np.array([1,.45,1]),axis=1)/hw
-    k=int(d.argmin());H.append(max(0,min(1,1.5-1.22*float(d[k]))));S.append((hs[k]/9)%1)
+    q=np.array(tuple(p))-hp;q-=hn*(q*hn).sum(1)[:,None]*.9
+    d=np.linalg.norm(q,axis=1)/hw
+    k=int(d.argmin());H.append(max(0,min(1,1.2-.98*float(d[k]))));S.append((hs[k]/9)%1)
 data['lava']=coded(P,F,heat=H,run=S)
 print('lava',len(P),len(F))
 data['paths']=[[[round(x,3) for x in p] for p in path[::6]] for path,w0,w1 in flows[:11]]
@@ -271,12 +281,12 @@ for cx,cz,sx,sz,n in [(6.75,-2.5,.75,.5,24),(12.2,-.36,1.1,.2,20),(13.55,-.66,.4
         a=i*2.4;d=sqrt((i+.5)/n);r=R(.06,.17)
         cells.append((V((cx+d*sx*cos(a),.56+r*.35,cz+d*sz*sin(a))),r,rgb(rng.choice(warm))))
 # A heaped eruption: pale and largest at the heart, deeper orange outside
-for i in range(74):
-    h=(i+.5)/74;a=i*2.39996
-    d=.82*sqrt(1-h**1.6);r=R(.12,.23)*(1.35-.5*h)
+for i in range(104):
+    h=(i+.5)/104;a=i*2.39996
+    d=1.2*sqrt(1-h**1.35);r=R(.1,.22)*(1.2+.35*h)
     if i%6==0:r*=1.35
-    p=V((10.715+d*cos(a)*1.05,5.72+1.02*h+R(-.04,.08),-5.118+d*sin(a)*.62))
-    col=ink(rgb(0xffee6a),rgb(0xff7d1a),1.05-1.25*h+R(-.35,.35))
+    p=V((10.715+d*cos(a)*1.02,5.66+1.15*h+R(-.04,.1),-5.118+d*sin(a)*.5))
+    col=ink(rgb(0xffee6a),rgb(0xff7d1a),1.15-1.5*h+R(-.3,.3))
     cells.append((p,r,col))
 
 # ------------------------------------------------- dendritic cells
@@ -315,6 +325,25 @@ def lens(v):
     w=max(0,1-abs(v.x)**1.7)
     s=sqrt(max(1e-6,1-v.x*v.x))
     return V((v.x*1.04,v.y/s*w+.13*sin(v.x*2.6),v.z*(.62 if v.z>0 else .4)))
+def crown():
+    # Overlapping rounded clumps. Hidden undersides are left out.
+    vs=[];fs=[]
+    lobes=[((0,.34,0),.62)]+[((.56*cos(a),.02+.16*sin(i*2.1),.56*sin(a)),.5+.07*cos(i*3)) for i in range(5) for a in [i*tau/5+.3]]+[((.3*cos(2.2),.58,.3*sin(2.2)),.4)]
+    for k,(c,r) in enumerate(lobes):
+        bm=bmesh.new();bmesh.ops.create_icosphere(bm,subdivisions=2,radius=1);o=len(vs)
+        bm.verts.ensure_lookup_table()
+        C=V(c)
+        def buried(p):return any(j!=k and (p-V(d)).length<q*.9 for j,(d,q) in enumerate(lobes))
+        P=[C+V((v.co.x*r,v.co.y*r*1.05,v.co.z*r)) for v in bm.verts]
+        use={};
+        for f in bm.faces:
+            q=[P[v.index] for v in f.verts]
+            if sum(q,V())[1]/3<-.36 or all(buried(p) for p in q):continue
+            fs.append(tuple(use.setdefault(v.index,o+len(use)) for v in f.verts))
+        for i,_ in sorted(use.items(),key=lambda z:z[1]):vs.append(P[i])
+        bm.free()
+    data['crown']=coded(vs,fs);print('crown',len(vs),len(fs))
+crown()
 round_=ico('sphere',2);leaf=ico('lens',2,lens)
 data['cells']=[[round(c.x*1e3),round(c.y*1e3),round(c.z*1e3),round(r*1e3),packed(k)] for c,r,k in cells]
 data['stroma']=[[*(round(x,3) for x in c),*(round(x,3) for x in (q.x,q.y,q.z,q.w)),round(s,3),round(w,3),packed(k)] for c,q,s,w,k in stroma]

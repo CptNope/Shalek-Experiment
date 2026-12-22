@@ -25,6 +25,7 @@ export function instances(geo,mat,list,place){
  return mesh
 }
 
+export const crown=decode(data.crown)
 export const spheres={small:bead,large:sphere}
 export function cells(scene,{cellWash,hotWash,stromaWash,clay}){
  const core=clay.clone();core.color.set(0x141c58)
