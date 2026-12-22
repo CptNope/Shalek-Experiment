@@ -1,0 +1,14 @@
+{
+  "name": "shalek-experiment",
+  "private": true,
+  "scripts": {
+    "build": "node build.cjs",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@fontsource-variable/caveat": "^5.3.1",
+    "@fontsource-variable/manrope": "^5.3.2",
+    "esbuild": "^0.25.10",
+    "three": "^0.180.0"
+  }
+}

@@ -1,0 +1,140 @@
+<!doctype html><html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Shalek Lab · From Cells to Systems</title><style>
+@font-face{font-family:Manrope;src:url(data:font/woff2;base64,FONT) format('woff2');font-weight:200 800}
+*{box-sizing:border-box}body{margin:0;font:600 14px Manrope,Arial,sans-serif;overflow:hidden;background:#147cb3;color:#102d43;user-select:none;--pad:clamp(18px,2.5vw,44px)}
+html{background:#157eb3}canvas{width:100%;height:100%;position:fixed;inset:0;touch-action:none;cursor:grab}canvas:active{cursor:grabbing}
+#shade{position:fixed;inset:0;background:linear-gradient(#00142769,transparent 21%,transparent 75%,#00142773);pointer-events:none}
+button,a{color:inherit;font:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button{display:inline-flex;align-items:center;justify-content:center;background:#fff;border:none;border-radius:100px;gap:10px;transition:background .18s,color .18s,scale .18s;min-width:43px;height:43px;padding:0}
+button:hover{background:#e2f5ff}button:active{scale:.94}button:focus-visible,a:focus-visible{outline:3px solid #ffc544;outline-offset:3px}
+svg{width:20px;height:20px;stroke:currentColor;fill:none;stroke-width:1.85;stroke-linecap:round;stroke-linejoin:round}
+header,footer{position:fixed;left:var(--pad);right:var(--pad);display:flex;align-items:center;justify-content:space-between;pointer-events:none}
+header{top:var(--pad);align-items:flex-start}footer{bottom:var(--pad)}header>*,footer>*{pointer-events:auto}
+.row{display:flex;align-items:center;gap:10px}
+header h1{line-height:1;font-size:14px}#logo{color:white;background:none;text-align:left;gap:10px;height:52px}
+#logo svg{width:49px;height:50px;stroke-width:2.4}
+#logo b{display:block;font-weight:800;font-size:24px;letter-spacing:-.88px;line-height:1.1}#logo span{font-weight:400}
+small{display:block;margin-top:4px;font-size:10.5px;letter-spacing:1.14px;font-weight:600}
+#explore{padding:0 18px;font-weight:800;gap:11px}#explore svg:last-child{width:15px}
+#explore[aria-expanded=true] svg:last-child{transform:rotate(180deg)}
+.tools,article,nav{box-shadow:0 3px 14px #072d5a26}
+.tools{background:white;border-radius:30px;gap:0;padding:0 3px}
+.tools i{width:1px;height:19px;background:#d6e0e8}
+#help{color:white;gap:13px;font-size:13px;}
+#help span{display:flex;align-items:center;gap:8px}#help svg{width:18px}#help button{color:#102d43;margin-right:6px}
+.pin{position:fixed;left:0;top:0;transform:translate(-50%,-100%);min-width:34px;height:34px;font-size:16px;font-weight:800;outline:3px solid #ffffff55;filter:drop-shadow(0 2px 3px #00306859);will-change:left,top}
+.pin:after,.pin:before{content:'';position:absolute;left:50%;transform:translateX(-50%);background:#fff;top:100%;height:18px;width:2px;}
+.pin:before{margin-top:16px;border-radius:100%;width:7px;height:7px}
+.pin:hover,.pin:focus-visible{z-index:2;color:white;background:#103452}
+.pin span{display:none;position:absolute;bottom:calc(100% + 10px);background:#103452;color:white;width:max-content;max-width:194px;padding:8px 14px;border-radius:9px;font-size:13px;pointer-events:none}
+.pin:hover span,.pin:focus-visible span{display:block}
+nav,article{position:fixed;background:white;border-radius:21px;padding:20px;max-width:calc(100vw - 2 * var(--pad))}
+nav{right:var(--pad);top:calc(var(--pad) + 56px);width:340px;padding:11px;max-height:calc(100dvh - 120px);overflow:auto;z-index:5}
+nav button{width:100%;border-radius:12px;justify-content:flex-start;text-align:left;height:auto;padding:10px;font-weight:700;gap:13px}
+nav b{border-radius:100%;background:#edf5f9;width:30px;flex:none;text-align:center;line-height:30px}
+nav button:last-child{border-top:1px solid #dae6ed;border-radius:0;padding-top:14px;margin-top:4px}
+article{bottom:calc(var(--pad) + 68px);left:var(--pad);width:318px;padding:24px}
+article button{position:absolute;right:10px;top:10px}
+article b{color:#46748e;font-size:12px}h1{margin:12px 0 8px;font-size:23px;line-height:1.18;letter-spacing:-.7px}p{line-height:1.55;color:#4b6171;margin:8px 0 17px}a{display:inline-flex;gap:6px;font-weight:800;text-decoration:none;align-items:center;color:#026992}a:hover{text-decoration:underline}
+[hidden]{display:none!important}
+@media(max-width:760px){.row{gap:6px}#help span{display:none}button{min-width:39px;height:39px}#logo b{font-size:17px}#logo{gap:5px;height:39px}small{font-size:8px;letter-spacing:1.05px}#logo svg{width:32px;height:35px}#explore{padding:0 12px}#explore span,#explore svg:last-child{display:none}.pin{min-width:29px;height:29px;font-size:14px}.pin:after{height:11px}.pin:before{margin-top:9px}article{bottom:72px;width:calc(100vw - 36px);padding:15px 20px}h1{font-size:19px;margin:6px 0}p{font-size:13px;margin:5px 0 8px}}
+@media(max-height:540px){article{max-height:calc(100dvh - 156px);overflow:auto;width:260px}#help span{display:none}}
+
+@font-face{font-family:Caveat;src:url(data:font/woff2;base64,HANDFACE) format("woff2");font-weight:400 700}
+#shade{background:linear-gradient(#12325e29,transparent 20%,transparent 87%,#16356a11)}
+#art{position:fixed;pointer-events:none;transform:translate(-50%,-50%);aspect-ratio:5/3}
+#ribbon{position:absolute;width:30.4%;left:34.8%;top:13%}
+#script{height:100%;width:100%;stroke:none;fill:#0a3457;font:700 50px Caveat;text-anchor:middle;letter-spacing:-1.4px;overflow:visible}
+header{top:clamp(14px,2.58vh,32px);align-items:flex-start}
+header>h1{position:absolute;left:50%;transform:translateX(-50%)}
+#logo{height:auto}#logo img{width:min(10vw,17vh);min-width:74px;display:block}
+header>.row{padding-top:10px}
+#follow{padding:0 17px;font-weight:800}#follow svg{width:27px;height:27px}
+#follow.active{background:#123658;color:white}
+#help span{font-weight:800}
+.pin{min-width:22px;height:24px;font-size:12px;outline:0;background:transparent;color:#133356;filter:drop-shadow(0 1px 3px #15395766);transform:translate(-50%,-68%)}
+.pin:before{display:block;margin:0;width:22px;height:24px;top:0;border-radius:0;clip-path:polygon(50% 0,98% 24%,98% 76%,50% 100%,2% 76%,2% 24%);z-index:-1}
+.pin:after{display:none}
+.pin:hover,.pin:focus-visible{color:#fff;background:transparent}
+.pin:hover:before,.pin:focus-visible:before{background:#123658}
+nav{top:calc(75px + 2.58vh)}
+@media(max-width:760px){#follow{padding:0 10px}#follow span{display:none}#logo img{width:68px;min-width:0}header>.row{padding-top:0}#logo{margin-top:0px}#art #script{display:none}#art #ribbon{top:10%;left:23%;width:54%}}
+@media(max-height:530px){#logo img{width:52px;min-width:0}#logo{margin-top:0}header>.row{padding-top:0}#art #ribbon{top:14%;left:34.8%;width:30.4%}}
+@media(max-aspect-ratio:79/100){#art{transform:translateX(-50%)}#ribbon{left:23%;width:54%}#logo img{width:min(10.9vh,86px)}}
+@media(max-width:760px) and (min-aspect-ratio:79/100){#art #ribbon{left:34.8%;width:30.4%}}
+@media(max-width:450px){header>.row:last-child{gap:3px}header>.row:last-child button{min-width:33px;height:33px}#explore{padding:0 7px}#logo img{width:64px}}
+footer{bottom:clamp(16px,2.5vh,27px)}@media(min-width:761px) and (max-height:640px){#help span{display:none}}
+
+#compare{padding:0 16px}
+#compare svg{width:19px}
+#study{position:fixed;inset:0;z-index:10;pointer-events:none;color:white}
+#studyBar,#captions{position:absolute;display:flex;align-items:center;width:100%;background:#112f4a}
+#captions{height:48px;top:0;letter-spacing:.1px}
+#captions>*{text-align:center;width:50%;text-decoration:none}
+#captions a{pointer-events:auto}
+#captions a:hover{text-decoration:underline}
+#studyBar{bottom:0;height:72px;gap:16px;justify-content:center;pointer-events:auto}
+#choices{display:flex;gap:2px;align-items:center}
+#choices button,#leave{font-weight:700;padding:0 16px;height:38px}
+#choices button{background:none;color:#cde5f1}
+#choices button[aria-pressed=true]{background:#e2f6ff;color:#163249}
+#choices button:hover{color:#efa862}
+#studyBar .row{border-left:1px solid #557286;padding-left:18px}
+#studyBar .row button{height:38px;min-width:38px;color:#123552}
+#sourceFrame{position:absolute;overflow:hidden;background:#3986b0;border-right:1px solid #ffffff66}
+#drawing{position:absolute;max-width:none}
+.pair #world{cursor:default;pointer-events:none}
+.pair :is(header,footer,#info,#pins,#art,#shade,nav){display:none!important}
+@media(max-width:1050px){#compare{padding:0;min-width:43px}#compare span{display:none}#choices button,#leave{padding:0 9px;font-size:12px}}
+@media(max-width:760px){#compare{min-width:34px;height:34px}#compare svg{width:17px}}
+@media(max-width:800px),(max-aspect-ratio:1/1){
+ #studyBar{height:94px;flex-direction:column;gap:4px}
+ #studyBar .row{padding:0;border:0}
+ #choices{width:100%;justify-content:center;gap:0}
+ #choices button{min-width:0;padding:0 1.7vw;font-size:clamp(10px,2.9vw,12px)}
+ #captions{height:0;background:none}
+ #captions>*{position:absolute;left:0;top:0;height:30px;background:#112f4a;width:100%;line-height:30px;font-size:12px}
+ #sourceFrame{border:0}
+}
+@media(max-height:460px) and (min-aspect-ratio:1/1){
+ #studyBar{height:46px;flex-direction:row;gap:4px}
+ #choices{width:auto}#choices button,#studyBar .row button{font-size:10px;padding:0 6px;height:30px;min-width:28px}
+ #captions{height:26px}
+ #captions>*{position:static;line-height:26px;height:26px;width:50%;font-size:11px}
+}
+#captions a{color:white;display:block;margin:0;padding:0;text-align:center}#choices button{transition:none}#choices button:focus-visible,#compare:focus-visible{outline-width:1px}
+@media(max-width:450px){header{left:10px;right:10px}header .row{gap:3px}#follow{min-width:34px;width:34px;padding:0}#explore{gap:2px}#swap{min-width:32px}#logo img{min-width:50px;width:55px}}
+
+#studyLabels{position:absolute;pointer-events:none;stroke:none;fill:#0b3856;font:700 48px Caveat;text-anchor:middle;letter-spacing:-1px}
+#choices button:focus-visible{outline-color:#fbc86c;outline-offset:2px}
+@media(max-width:360px){#choices button{font-size:9px;padding:0 1.2vw}}
+
+</style></head><body>
+<canvas id="world" aria-label="Interactive 3D island map. Drag to rotate, use the wheel or pinch to zoom, or select a numbered location."></canvas><div id="shade"></div>
+<div id="art">
+ <img id="ribbon" src="data:image/webp;base64,ORIGINALBANNER" alt="From Cells to Systems">
+ <svg id="script" viewBox="-1000 -600 2000 1200" role="img" aria-label="Cancers, Homeostasis, Infectious Diseases, Autoimmune and Inflammatory Diseases">
+ <defs>
+ <path id="cancer" d="M-963 -104 Q-887 -272 -722 -359"/>
+ <path id="home" d="M-101 -247 Q-24 -285 151 -284"/>
+ <path id="disease" d="M-863 270 Q-798 48 -475 82"/>
+ <path id="immune" d="M377 43 Q565 163 760 35 Q869 -32 893 -215"/>
+ </defs>
+ <text><textPath href="#cancer" startOffset="50%">Cancers</textPath></text>
+ <text><textPath href="#home" startOffset="50%">Homeostasis</textPath></text>
+ <text><textPath href="#disease" startOffset="50%">Infectious Diseases</textPath></text>
+ <text font-size="43"><textPath href="#immune" startOffset="50%">Autoimmune &amp; Inflammatory Diseases</textPath></text>
+ </svg>
+</div><div id="pins"></div>
+<header><div class="row"><button id="follow"></button><button id="compare" title="Compare with original (C)" aria-label="Compare with original"><svg viewBox="0 0 24 24"><path d="M12 2v20M9 5H3v14h6m6-14h6v14h-6M3 15l4-4 2 2m6-1 2-2 4 4"/></svg><span>Compare</span></button><button id="swap" hidden aria-label="Switch dragons" title="Switch dragons"><svg viewBox="0 0 24 24"><path d="M3 7h17l-4-4m5 14H4l4 4"/></svg></button></div><h1 style="margin:0"><button id="logo" aria-label="Shalek Lab overview"><img alt="Shalek Lab" src="data:image/svg+xml;base64,ORIGINALLOGO"></button></h1>
+<div class="row"><button id="sound"></button><button id="light"></button><button id="explore" aria-expanded="false" aria-label="Explore map"><svg viewBox="0 0 24 24"><path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/></svg><span>Explore map</span><svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button></div></header>
+<nav hidden id="menu" aria-label="Locations"></nav>
+<article id="info" hidden aria-live="polite"><button id="close"></button><b></b><h1></h1><p></p><a target="_blank" rel="noopener"></a></article>
+<footer><div id="help" class="row"><button id="play"></button><span><svg viewBox="0 0 24 24"><path d="M6 13c-6 2-5 6 6 6s12-4 6-6M9 16l3 3-3 3M10 12V5a3 3 0 0 1 6 0v7"/></svg>Drag to rotate</span><span><svg viewBox="0 0 24 24"><rect x="5" y="1" width="14" height="22" rx="7"/><path d="M12 6v4"/></svg>Scroll to zoom</span></div>
+<div class="row"><div class="tools row"><button id="minus"></button><i></i><button id="plus"></button></div><button id="reset"></button><button id="full"></button></div></footer>
+<section id="study" hidden aria-label="Illustration comparison">
+ <div id="sourceFrame"><img id="drawing" alt="Original island illustration from Shalek Lab" draggable="false" src="data:image/webp;base64,MAPSOURCE"></div>
+ <div id="captions"><a href="https://shaleklab.com/" target="_blank" rel="noopener">Original illustration ↗</a><span>Animated 3D</span></div>
+ <div id="studyBar"><div id="choices" aria-label="Island"></div>
+ <div class="row"><button id="studyPlay"></button><button id="leave">Back to map</button></div></div>
+</section>
+<script>CODE</script></body></html>
