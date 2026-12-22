@@ -2203,7 +2203,13 @@ function sound(){
  })
 }sound()
 // The portrait camera uses the same joints and animation clock as the island.
-let selectedPerson=null,spin=0,tilt=.135,pressAt=null,portraitZoom=0,portraitTarget=0
+// A comparison tour has one stop per drawing, including both snowboards
+// and the runner. Repeated map placements share a single reference.
+const drawings=JSON.parse($('teamSources').textContent)
+const subjects=drawings.map((url,i)=>url&&team.all.find(a=>a.id===i)).filter(Boolean)
+const roster=actor=>paired?subjects:team.groups[actor.zone]
+let paired=false
+let selectedPerson=null,spin=0,tilt=.087,pressAt=null,portraitZoom=0,portraitTarget=0
 function setPortraitZoom(value){
  portraitTarget=max(0,min(1,value))
  const close=portraitTarget>=.5
@@ -2217,28 +2223,64 @@ function setPortraitZoom(value){
 $('faceZoom').onclick=()=>setPortraitZoom(portraitTarget<.5?1:0)
 function portraitOf(actor){
  if(!selectedPerson){
-  spin=-.21;tilt=.135;portraitZoom=0;setPortraitZoom(0)
+  spin=0;tilt=.087;portraitZoom=0;setPortraitZoom(0)
  }
  selectedPerson=actor;dirty=true;showMenu(false)
- const group=team.groups[actor.zone]
+ const group=roster(actor)
+ $('matchDrawing').hidden=!drawings[actor.id]
+ $('matchDrawing').setAttribute('aria-pressed',String(paired))
+ $('profiles').classList.toggle('paired',paired)
+ $('drawingPane').hidden=$('pairLabels').hidden=!paired
+ if(paired){
+  $('drawing').alt='Original illustration of '+actor.name
+  $('drawing').src=drawings[actor.id]
+ }
  $('profiles').hidden=false
  document.body.classList.add('inStudio')
- $('personName').textContent=actor.name
- $('personCount').textContent=String(actor.slot+1).padStart(2,'0')+' / '+group.length
- $('goBack').querySelector('span').textContent=locations[actor.zone][0]
+ const extra=({35:'Snowboarding',36:'Snowboarding',37:'Running'})[actor.id]
+ $('personName').textContent=actor.name+(extra?' · '+extra:'')
+ $('personCount').textContent=String(group.findIndex(a=>a.id===actor.id)+1).padStart(2,'0')+' / '+group.length
+ $('goBack').ariaLabel=$('goBack').querySelector('span').textContent=sel<0?'Back to map':locations[sel][0]
  $('posePlay').innerHTML=$('play').innerHTML
  $('posePlay').ariaLabel=$('play').ariaLabel
  if(!$('profiles').contains(document.activeElement))$('goBack').focus({preventScroll:true})
 }
+$('matchDrawing').onclick=()=>{
+ paired=!paired
+ spin=0;tilt=.087
+ portraitOf(selectedPerson)
+}
+// Horizontal position of the face within each original. A fixed anchor keeps
+// printed artwork still as the 3D figure breathes, turns and shifts its weight.
+const faceX=[.49,.46,.41,.38,.63,.46,.605,.51,.50,.46,.46,0,.574,.54,.608,.46,.53,.573,.635,.42,.51,.662,.59,.58,.48,.726,.47,.54,.49,.483,.51,.44,.51,.575,.57,.522,.357,.519]
+function frameDrawing(actor,zoom){
+ const img=$('drawing'),i=actor.id
+ if(!img.naturalWidth)return
+ const pixels=actor.height*H/(2*team.camera.top)
+ const ratio=img.naturalWidth/img.naturalHeight
+ const head=i===35?1.17:i===36?1.59:1.66
+ const crown=i===22?.251:i===35?.194:.185
+ const height=(head+crown)*pixels
+ const fit=Math.min(1,W*.466/(height*ratio))
+ const h=height*(fit+(1-fit)*zoom)
+ const start=H*.5-(head+crown-(i===35?.698:.805))*pixels+(height-h)*.5
+ const close=H*.5-(.158+crown)*pixels
+ img.style.height=h.toFixed(2)+'px'
+ img.style.left=(W*.25+(.5-faceX[i])*h*ratio*zoom).toFixed(2)+'px'
+ img.style.top=(start+(close-start)*zoom).toFixed(2)+'px'
+}
+$('drawing').onload=()=>{dirty=true}
 function closePortrait(){
+ paired=false
  selectedPerson=null;dirty=true;shadowTime=-100
  $('profiles').hidden=true
  document.body.classList.remove('inStudio')
  if(sel>=0)$('people').focus({preventScroll:true})
 }
 function browse(step){
- const group=team.groups[selectedPerson.zone]
- portraitOf(group[(selectedPerson.slot+step+group.length)%group.length])
+ const group=roster(selectedPerson)
+ const index=group.findIndex(a=>a.id===selectedPerson.id)
+ portraitOf(group[(index+step+group.length)%group.length])
 }
 $('people').onclick=()=>portraitOf(team.groups[sel][0])
 $('goBack').onclick=closePortrait
@@ -2268,6 +2310,7 @@ canvas.addEventListener('pointerup',e=>{
  }
  pressAt=null
 })
+if(location.hash==='#portraits'){paired=true;portraitOf(subjects[0])}
 if(location.hash==='#team'){visit(0);portraitOf(team.groups[0][0])}
 let touches=new Map,dist=0
 const gap=()=>{const [a,b]=touches.values();return hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
@@ -2300,6 +2343,7 @@ onkeydown=e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return
  if(selectedPerson){
   if(e.key==='Escape')closePortrait()
+  if(e.key.toLowerCase()==='c'&&!$('matchDrawing').hidden)$('matchDrawing').click()
   if(e.key==='+'||e.key==='=')setPortraitZoom(1)
   if(e.key==='-')setPortraitZoom(0)
   if(e.key==='ArrowRight')browse(1)
@@ -2307,7 +2351,7 @@ onkeydown=e=>{
   if(e.key===' '){e.preventDefault();$('posePlay').click()}
   return
  }
- if(e.key.toLowerCase()==='t')portraitOf(team.groups[sel<0?0:sel][0])
+ if(study<0&&e.key.toLowerCase()==='t')portraitOf(team.groups[sel<0?0:sel][0])
  if(study>=0){
    if(e.key==='Escape'||e.key.toLowerCase()==='c')leaveStudy()
    else if(e.key==='ArrowRight')selectStudy(study+1)
@@ -2395,7 +2439,8 @@ function frame(now){
   dirty=false
   team.draw(time,selectedPerson)
   portraitZoom=paused?portraitTarget:portraitZoom+(portraitTarget-portraitZoom)*(1-exp(-dt*11))
-  const width=team.poseCamera(selectedPerson,W,H,spin,tilt,portraitZoom)
+  const width=team.poseCamera(selectedPerson,W,H,selectedPerson.angle+spin,tilt,portraitZoom,paired)
+  if(paired)frameDrawing(selectedPerson,portraitZoom)
   gfx.shadowMap.needsUpdate=true
   $('profiles').style.setProperty('--crop',Math.min(1,portraitZoom*2.5).toFixed(3))
   renderPlate(width,team.studio,team.camera)

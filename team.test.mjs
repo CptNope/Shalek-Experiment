@@ -79,3 +79,56 @@ test('all character meshes have finite positions and normals at both resolutions
     }
   }
 })
+
+test('every illustrated variant has a separate local original', async () => {
+  const { readFileSync } = await import('node:fs')
+  const root = new URL('./src/illustrations/', import.meta.url)
+  const paths = JSON.parse(readFileSync(new URL('sources.json', root)))
+  const pairs = paths.flatMap((source, id) => {
+    const actor = team.all.find(a => a.id === id)
+    assert.ok(actor)
+    if (!source) {
+      assert.equal(actor.name, 'Island guide')
+      return []
+    }
+    const image = readFileSync(new URL(source.split('/').pop(), root))
+    assert.equal(image.toString('ascii', 8, 12), 'WEBP')
+    return [actor]
+  })
+  assert.equal(new Set(paths.filter(Boolean)).size, 37)
+  assert.equal(new Set(pairs.map(a => a.name)).size, 34)
+  assert.equal(pairs.length, 37)
+})
+
+test('comparison framing keeps the animated head on the right across screen sizes', () => {
+  for (const actor of team.all) {
+    for (const [w, h] of [[375,812], [1280,720], [844,390]]) {
+      for (const t of [0, 1.2, 2.3]) {
+        actor.animate(t, true)
+        for (const zoom of [0, .5, 1]) {
+          team.poseCamera(actor, w, h, actor.angle, .087, zoom, true)
+          team.camera.updateMatrixWorld()
+          const head = actor.head.position.clone().setFromMatrixPosition(actor.head.matrixWorld)
+          head.project(team.camera)
+          assert.ok(Math.abs(head.x - .5) < .22, actor.name)
+          assert.ok(Math.abs(head.y) < .68, actor.name)
+        }
+      }
+    }
+  }
+})
+
+test('weight shifts leave planted shoes still while the lifted foot moves', () => {
+  for (const actor of team.all.filter(a => a.id < 35)) {
+    const shoesAt = time => {
+      actor.animate(time, true)
+      return actor.pieces.filter(p => p.kind === 'shoe').flatMap(p => p.g.matrixWorld.elements)
+    }
+    const first = shoesAt(0)
+    assert.equal(first.length, 32)
+    const last = shoesAt(1.7)
+    const planted = actor.id === 29 ? 16 : 32
+    assert.ok(first.slice(0, planted).every((v, i) => Math.abs(v - last[i]) < 1e-6), actor.name)
+    if (actor.id === 29) assert.notDeepEqual(first.slice(16), last.slice(16))
+  }
+})

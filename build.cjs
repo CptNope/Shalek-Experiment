@@ -22,6 +22,10 @@ const html = read('src/viewer.html.in')
   .replace('ORIGINALBANNER', asset('banner.webp'))
   .replace('ORIGINALLOGO', asset('logo.svg'))
   .replace('HANDFACE', font('caveat'))
+  .replace('TEAMREFERENCES', () => JSON.stringify(
+    require('./src/illustrations/sources.json').map(file => file &&
+      'data:image/webp;base64,' + asset('illustrations/' + path.basename(file)))
+  ))
   .replace('CODE', () => script)
 
 const licenses = ['three', '@fontsource-variable/caveat', '@fontsource-variable/manrope']
