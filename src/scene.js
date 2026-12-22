@@ -1,3 +1,4 @@
+import {makeTeam} from './team.mjs'
 import {cetacean, sealRoute, fishRoute, rayRoute, swimPose} from './marine-motion.mjs'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -1150,24 +1151,8 @@ for(let path of routes){
  }
 }
 update.push(()=>{for(let s of nightLights){s.visible=light>.01;s.material.opacity=.98*light}})
-function person(x,z,c,angle,level=.5){
- let g=group(x,level,z);g.rotation.y=angle
- const skin=pick([0x904a26,0xfac082,0xb66b3c]),hair=pick([0x302327,0x6c3521,0xdc8d24])
- batch(g,()=>{
-  for(let k of [-1,1]){
-   box(k*.043,.084,0,.052,.162,.06,iron)
-   box(k*.043,.02,.017,.058,.04,.09,0x32364c)
-   rod([k*.06,.265,0],[k*.104,.17,.045],.029,c)
-  }
-  cyl(0,.216,0,.075,.157,c)
-  orb(0,.353,0,.083,.095,.083,skin)
-  orb(0,.39,-.01,.089,.071,.091,hair)
- });pack(g)
- return g
-}
-for(let [x,z,angle,c] of [[-3.08,-1.12,-1.46,0x00a6b9],[-3.33,-.89,2.67,0xffbb22],[-4.13,-1.49,.15,0x164db0],[-4.14,-1.09,3,0xee5c3c],[.87,2.03,1.71,white],[1.23,2.01,-1.52,0x269f87]])person(x,z,c,angle)
-let walker=person(0,0,gold,.32)
-update.push(t=>{let a=.48*t;walker.position.set(5.37+.941*sin(a),.507+.019*abs(sin(6*t)),5.38-.766*sin(a));walker.rotation.y=PI/2*Math.tanh(cos(a)*9)})
+// Preserve the seed used for subsequent terrain features.
+for(let j=0;j<14;j++)rand()
 
 // The ocean is also a transport network
 function wander(g,points,speed,phase,bob=.036){
@@ -1989,8 +1974,8 @@ arrange(0,0,5.37,5.38,.684,.787,()=>{
   if(j%3===0)for(const d of [-1,1])cyl(-.569+d*.356,.368,z,.046,.808,wood)
  }
  for(const d of [-1,1])box(-.569+d*.356,.756,-1.18,.055,.06,1.59,0x5a4743)
- box(.365,.966,.013,1.953,.067,.435,0x5089a5)
- for(const x of [-.58,1.31])for(let d of [-1,1])cyl(x,.718,d*.186,.024,.535,white)
+ box(.365,1.426,.013,1.953,.115,.049,0x5089a5)
+ for(const x of [-.58,1.31])for(let d of [-1,1])cyl(x,.953,d*.186,.024,.958,white)
 })
 // Exposed cells, inlaid samples and distinctively shaped assay platforms.
 for(let j=0;j<56;j++){
@@ -2058,6 +2043,9 @@ finish()
 scene.traverse(o=>{
  if(o.isMesh&&o.material.isMeshStandardMaterial&&!landMats.includes(o.material))bindSurface(o.material)
 })
+const team=makeTeam(scene)
+for(const member of team.all)if(member.id!==37)poolAt(member.x,member.z,.111,.079,member.facing,.57)
+footprintTexture.needsUpdate=true
 // Two-pass real-time rendering. Use the current orthographic depth buffer
 // for fine ink breaks at silhouettes and a narrow wash of contact shadow.
 const page=new T.Scene(),view2D=new T.OrthographicCamera(-1,1,1,-1,0,1)
@@ -2103,13 +2091,13 @@ const press=new T.ShaderMaterial({
  }`
 })
 page.add(new T.Mesh(new T.PlaneGeometry(2,2),press))
-function renderPlate(viewWidth){
+function renderPlate(viewWidth,world=scene,camera=cam){
  const factor=(warm||software)?1:Math.min(1,544/canvas.width,420/canvas.height)
  const w=Math.max(1,Math.round(canvas.width*factor)),h=Math.max(1,Math.round(canvas.height*factor))
  if(sheet.width!==w||sheet.height!==h)sheet.setSize(w,h)
  press.uniforms.pixel.value.set(1/w,1/h)
  press.uniforms.unit.value=viewWidth/w
- gfx.setRenderTarget(sheet);gfx.render(scene,cam)
+ gfx.setRenderTarget(sheet);gfx.render(world,camera)
  gfx.setRenderTarget(null);gfx.render(page,view2D)
  if(!warm){warm=true;dirty=!software}
 }
@@ -2170,11 +2158,12 @@ function reset(){
 function visit(i){
  following=-1;followUI();dirty=true;sel=i;showMenu(false);markers()
  const [label,x,y,z,desc,link,url]=locations[i]
+ $('people').querySelector('em').textContent=team.groups[i].length
  info.hidden=false;info.querySelector('b').textContent='0'+(i+1)+'  /  06'
  info.querySelector('h1').textContent=label;info.querySelector('p').textContent=desc
  const a=info.querySelector('a');a.innerHTML=link+icon('M6 18 18 6M7 6h11v11');a.href='https://shaleklab.com/'+url
- az=tau*Math.round(yaw/tau)+[-.42,.36,-.39,.36,-.26,.37][i];el=[.58,.56,.52,.52,.58,.65][i]
- magnify=span/(W>760?max([12,11.5,11,17,15,15][i],(i===3?10.4:7.2)*W/H):Math.max([8,7.2,7.5,11.5,11.5,11.5][i],(i===3?10.5:8)*W/H));focus.set(...[[0,1,2.1],[-3.28,1.23,-1.95],[5.7,.76,4.27],[11,2.54,-4],[-11.38,1.68,-4.02],[-10.25,1,8.34]][i])
+ az=tau*Math.round(yaw/tau)+[-.42,.36,-.39,.36,-.26,.37][i];el=[.78,.77,.72,.7,.74,.76][i]
+ magnify=span/(W>760?max([9,9,8,13.6,12,12][i],[5.9,5.8,5.1,8,7,7][i]*W/H):Math.max([8,7.2,7.5,11.5,11.5,11.5][i],(i===3?10.5:8)*W/H));focus.set(...[[-.63,.86,2.89],[-2.44,.83,-1.7],[4.93,.77,4.48],[11.65,1.94,-3.3],[-11.38,1.16,-2.09],[-9.38,.97,9.62]][i])
  $('close').focus({preventScroll:true})
 }
 let study=-1,savedNight=false;let dirty=true,portrait=false
@@ -2183,13 +2172,13 @@ function resize(){if(study>=0){framePair();return}
  W=innerWidth;H=innerHeight;span=portrait?max(30.3,48*W/H):max(43,25.35*W/H)
  if(prior!==portrait&&sel===-1&&following===-1){reset();yaw=az;pitch=el;aim.copy(focus)}
  gfx.setPixelRatio(min(2,devicePixelRatio,2050/W,sqrt(2450000/(W*H))));gfx.setSize(W,H)
- if(sel>=0)visit(sel);if(following>=0)fly(following)
+ if(sel>=0&&!document.body.classList.contains('inStudio'))visit(sel);if(following>=0)fly(following)
 }
 onresize=resize;resize()
 $('logo').onclick=reset
 btn('close','Back to overview','M6 6l12 12M6 18 18 6',reset)
 btn('reset','Reset view','M3 10a9 9 0 1 1 2 8M3 4v6h6',reset)
-function changeZoom(f){magnify=max(.72,min(max(7,span/6),magnify*f))}
+function changeZoom(f){magnify=max(.72,min(max(7,span/2.15),magnify*f))}
 btn('plus','Zoom in','M5 12h14M12 5v14',()=>changeZoom(1.28))
 btn('minus','Zoom out','M5 12h14',()=>changeZoom(.78))
 function full(){btn('full',document.fullscreenElement?'Exit fullscreen':'Fullscreen',document.fullscreenElement?'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6':'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())}
@@ -2213,11 +2202,70 @@ function sound(){
  if(on)await audio.suspend();else await audio.resume();sound()
  })
 }sound()
+// The portrait camera uses the same joints and animation clock as the island.
+let selectedPerson=null,spin=0,tilt=.135,pressAt=null
+function portraitOf(actor){
+ selectedPerson=actor;spin=-.21;tilt=.135;dirty=true;showMenu(false)
+ const group=team.groups[actor.zone]
+ $('profiles').hidden=false
+ document.body.classList.add('inStudio')
+ $('personName').textContent=actor.name
+ $('personCount').textContent=String(actor.slot+1).padStart(2,'0')+' / '+group.length
+ $('goBack').querySelector('span').textContent=locations[actor.zone][0]
+ $('posePlay').innerHTML=$('play').innerHTML
+ $('posePlay').ariaLabel=$('play').ariaLabel
+ if(!$('profiles').contains(document.activeElement))$('goBack').focus({preventScroll:true})
+}
+function closePortrait(){
+ selectedPerson=null;dirty=true;shadowTime=-100
+ $('profiles').hidden=true
+ document.body.classList.remove('inStudio')
+ if(sel>=0)$('people').focus({preventScroll:true})
+}
+function browse(step){
+ const group=team.groups[selectedPerson.zone]
+ portraitOf(group[(selectedPerson.slot+step+group.length)%group.length])
+}
+$('people').onclick=()=>portraitOf(team.groups[sel][0])
+$('goBack').onclick=closePortrait
+$('prevPerson').onclick=()=>browse(-1)
+$('nextPerson').onclick=()=>browse(1)
+$('posePlay').onclick=()=>{
+ $('play').click();dirty=true
+ $('posePlay').innerHTML=$('play').innerHTML
+ $('posePlay').ariaLabel=$('play').ariaLabel
+}
+function hitTest(x,y){
+ if(study>=0||selectedPerson||following>=0||zoom<1.36)return
+ let best=1,hit
+ for(const actor of team.all){
+  const pos=actor.root.position.clone().add(V(0,actor.height*1.08,0)).project(cam)
+  const dx=(pos.x+1)*W/2-x,dy=(1-pos.y)*H/2-y
+  const h=W/span*zoom*actor.height
+  const d=hypot(dx/max(9,h*.531),dy/max(10,h*1.02))
+  if(d<best){best=d;hit=actor}
+ }
+ return hit
+}
+canvas.addEventListener('pointerup',e=>{
+ if(pressAt&&hypot(e.clientX-pressAt.x,e.clientY-pressAt.y)<6){
+  const actor=hitTest(e.clientX,e.clientY)
+  if(actor)portraitOf(actor)
+ }
+ pressAt=null
+})
+if(location.hash==='#team'){visit(0);portraitOf(team.groups[0][0])}
 let touches=new Map,dist=0
 const gap=()=>{const [a,b]=touches.values();return hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
-canvas.onpointerdown=e=>{canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,e);if(touches.size===2)dist=gap()}
+canvas.onpointerdown=e=>{pressAt=!touches.size&&e.button===0?{x:e.clientX,y:e.clientY}:null;canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,e);if(touches.size===2)dist=gap()}
 canvas.onpointermove=e=>{
- const a=touches.get(e.pointerId);if(!a)return
+ const a=touches.get(e.pointerId)
+ if(!a){canvas.style.cursor=hitTest(e.clientX,e.clientY)?'pointer':'grab';return}
+ if(pressAt&&hypot(pressAt.x-e.clientX,pressAt.y-e.clientY)>6)pressAt=null
+ if(selectedPerson){
+  spin-=(e.clientX-a.clientX)*.012;tilt=max(.02,min(.79,tilt+.005*(e.clientY-a.clientY)))
+  touches.set(e.pointerId,e);dirty=true;return
+ }
  touches.set(e.pointerId,e)
  if(touches.size===2){let d=gap();if(d&&dist)changeZoom(d/dist);dist=d;return}
  const x=e.clientX-a.clientX,y=e.clientY-a.clientY
@@ -2227,9 +2275,17 @@ canvas.onpointermove=e=>{
 }
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>touches.delete(e.pointerId)
-canvas.onwheel=e=>{e.preventDefault();changeZoom(exp(-max(-180,min(180,e.deltaY))*.0015))}
+canvas.onwheel=e=>{e.preventDefault();if(selectedPerson)return;changeZoom(exp(-max(-180,min(180,e.deltaY))*.0015))}
 onkeydown=e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return
+ if(selectedPerson){
+  if(e.key==='Escape')closePortrait()
+  if(e.key==='ArrowRight')browse(1)
+  if(e.key==='ArrowLeft')browse(-1)
+  if(e.key===' '){e.preventDefault();$('posePlay').click()}
+  return
+ }
+ if(e.key.toLowerCase()==='t')portraitOf(team.groups[sel<0?0:sel][0])
  if(study>=0){
    if(e.key==='Escape'||e.key.toLowerCase()==='c')leaveStudy()
    else if(e.key==='ArrowRight')selectStudy(study+1)
@@ -2312,6 +2368,14 @@ function frame(now){
  requestAnimationFrame(frame)
  if(contextLost)return;const dt=max(0,min((now-last)*.001,.09));last=now
  if(!paused)time+=dt
+ if(selectedPerson){
+  if(paused&&!dirty)return
+  dirty=false
+  team.draw(time,selectedPerson)
+  const width=team.poseCamera(selectedPerson,W,H,spin,tilt)
+  renderPlate(width,team.studio,team.camera)
+  return
+ }
  if(paused&&!dirty&&study>=0)return; if(paused&&!dirty&&abs(sin((az+(following<0?0:heading)-yaw)*.5))+abs(el-pitch)+abs(magnify-zoom)+aim.distanceTo(focus)+abs(Number(night)-light)<.0002)return
  dirty=false
  for(const fn of update)fn(time)
@@ -2331,6 +2395,7 @@ function frame(now){
  windows.emissive.set(0xffad31).multiplyScalar(light*1.21)
  uniforms.t.value=time;uniforms.dark.value=light
  const w=span*.5/zoom,h=w*H/W
+ team.draw(time,null,aim,w*2)
  Object.assign(cam,{left:-w,right:w,top:h,bottom:-h})
  const dest=aim.clone()
  if(study<0&&sel>=0){
