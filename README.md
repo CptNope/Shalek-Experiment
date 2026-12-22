@@ -36,6 +36,7 @@ Open `index.html` locally to preview the standalone viewer. GitHub Pages serves 
 - `src/team.mjs` defines the characters, poses, movement and close-up camera. The sculpted surfaces use `src/figure-forms.mjs` and `src/portrait-hair.mjs`. Pose landmarks and default viewing angles live in `src/portrait-poses.mjs`. Each row of `src/placements.json` is a group of [wardrobe index, X, Z, ground height, yaw] entries.
 - `src/marine-motion.mjs` defines swimming routes and calculates body orientation from motion.
 - `src/viewer.html.in` contains the viewer layout and styles.
+- `src/landmarks.py` sculpts the tumour, stromal tissue, lava and dendritic cells in Blender 5.1 and writes `src/landmarks.json` with an editable `src/Landmarks.blend`. Run it with `blender --background --python src/landmarks.py`, or `pip install bpy` and `python src/landmarks.py`. `src/landmarks.mjs` places the results and paints the flowing lava.
 - `src/sculpts.json` contains the mesh data used by the viewer. Blender is only needed to regenerate it. Running `blender --background --python src/sculpts.py` with Blender 4.2 overwrites both the mesh data and `src/Island-forms.blend`.
 
 ## Credits
