@@ -480,6 +480,94 @@ for x,y,z in ((-.22,.46,.02),(.2,.55,-.02),(.23,.22,.04),(-.2,.16,.06)):
     for j in range(3):
         for k in range(2):box(x-.025+k*.05,y+.02+j*.042,z+.006,.03,.026,.004,C2,'glow')
 
+# --------------------------------------------------------------- beach
+WOOD,LOG,STRAW=0xa77f5a,0xc9a272,0xcf9a45
+def tiki():
+    n=6;P=lambda r,k:(r*cos(k*tau/n+.3),r*sin(k*tau/n+.3))
+    for k in range(n):
+        a,b=P(.27,k),P(.27,k+1);rod((a[0],0,a[1]),(a[0],.56,a[1]),.022,0xb98a45)
+        if k!=4:
+            rod((a[0],.23,a[1]),(b[0],.23,b[1]),.034,0xe3c165)
+            for t in (.2,.4,.6,.8):x,z=mix(a[0],b[0],t),mix(a[1],b[1],t);rod((x,.02,z),(x,.22,z),.02,[0xd9b257,0xc99d45][int(t*10)%2])
+        c=P(.42,k+.5);cyl(c[0],0,c[1],.03,.12,0xb98a45,6);cyl(c[0],.12,c[1],.055,.03,0xe3c165,8)
+    # Shaggy thatch in overlapping rows with uneven ends
+    m=26
+    for y0,y1,r0,r1 in ((.44,.74,.44,.24),(.62,.9,.31,.12),(.8,1.03,.18,.012)):
+        for k in range(m):
+            a,b=k/m*tau,(k+1)/m*tau;w=1+.09*sin(k*5.3)+.05*sin(k*2.1);d=y0-.05*abs(sin(k*3.7))
+            q=[(r0*w*cos(a),d,r0*w*sin(a)),(r1*cos(a),y1,r1*sin(a)),(r1*cos(b),y1,r1*sin(b)),(r0*w*cos(b),d,r0*w*sin(b))]
+            flat('solid',[0xd6a24c,0xbd8237,0xe0b25c,0xc68f3f][(k*7+int(y0*10))%4],[q,q[::-1]])
+def palm(h,lean,s):
+    with at(s=s):
+        top=None
+        for j in range(9):
+            t=j/9;a=(lean*t*t,h*t,0);t2=(j+1)/9;b=(lean*t2*t2,h*t2,0);rod(a,b,.045-.018*t,[0x9a5a3a,0x7f452d][j%2],7);top=b
+        for k in range(5):a=k*1.3;ball(top[0]+.05*cos(a),top[1]-.03,top[2]+.05*sin(a),.034,0xb4502c)
+        for k in range(9):
+            a=k/9*tau+.2;L=.42+.06*sin(k*3);c=[0x5d9a35,0x8fbf3f,0x3f7d33][k%3];pr=None
+            for j in range(7):
+                t=j/6;r=L*t;y=top[1]+.17*sin(t*2.3)-.25*t*t;w=.085*sin(pi*min(1,t*.86+.12))*(1-.35*(j%2))
+                m=V((top[0]+r*cos(a),y,top[2]+r*sin(a)));side=V((-sin(a),0,cos(a)))*w
+                e=(m+side-V((0,w*.5,0)),m,m-side-V((0,w*.5,0)))
+                if pr:
+                    for i in (0,1):
+                        q=[tuple(pr[i]),tuple(pr[i+1]),tuple(e[i+1]),tuple(e[i])];col=c if i else {0x5d9a35:0x82b843,0x8fbf3f:0xb2d454,0x3f7d33:0x5d9a35}[c];flat('solid',col,[q,q[::-1]])
+                pr=e
+def table():
+    for k in range(4):box(0,.2,-.09+k*.06,.52,.018,.052,[WOOD,0xb48c66][k%2])
+    for s in (-1,1):
+        box(0,.115,s*.21,.52,.018,.08,0x9b7450)
+        rod((s*.2,.2,-.05),(s*.2,0,-.2),.014,0x6f5038);rod((s*.2,.2,.05),(s*.2,0,.2),.014,0x6f5038);box(s*.2,.1,0,.02,.016,.42,0x6f5038)
+def parasol(h,r,c1,c2):
+    rod((0,0,0),(0,h+.1,0),.014,0xe9ddc8)
+    for k in range(10):
+        a,b=k/10*tau,(k+1)/10*tau;q=[(0,h+.1,0),(r*cos(b),h-.06,r*sin(b)),(r*cos(a),h-.06,r*sin(a))]
+        flat('solid',c1 if k%2 else c2,[q,q[::-1]])
+place('beach',-3.42,-2.08,.35,.86,pad=(.36,.34));tiki()
+place('beach',-3.86,-2.62,.4,1,pad=(.1,.09));palm(.86,.14,1)
+place('beach',-2.76,-.12,2.6,1,pad=(.1,.09));palm(.66,.13,.95)
+place('beach',-2.56,-.0,.2,1,pad=(.08,.07));palm(.46,.08,.78)
+place('beach',-4.93,-1.66,0,1.1,pad=(.2,.17))
+rod((0,0,0),(.02,.33,0),.026,0xf0dcc0,8);dome(.02,.29,0,.2,.15,.2,0xd4492f,n=20,m=6);dome(.02,.29,0,.19,.02,.19,0xf0cdb5,n=20,m=2)
+for k in range(11):
+    e=.12+1.3*((k*.618)%1);a=k*2.4;ball(.02+.2*cos(e)*cos(a),.29+.15*sin(e),.2*cos(e)*sin(a),.024,0xfbeee0,ry=.012)
+for x,z in ((-.14,.17),(.2,.13)):box(x,0,z,.13,.1,.1,LOG,bevel=.01);box(x-.05,.1,z,.03,.1,.1,0xb98f5f)
+place('beach',-4.22,-1.98,.3,1,pad=(.09,.08));parasol(.46,.24,0xe0563a,0xf8efe2)
+place('beach',-4.28,-1.62,.5,1,pad=(.2,.14));box(0,0,0,.4,.012,.26,0xc87479);box(0,.012,0,.36,.004,.22,0xd98d8f)
+place('beach',-4.42,-.44,.4,.95,pad=(.22,.12))
+box(-.06,.17,0,.3,.05,.17,0x7a5236);box(-.06,.215,0,.26,.01,.13,0x2c2320)
+for k in range(12):ball(-.16+.018*k,.225,.045*sin(k*2.4),.014,[0xff7a2c,0xd8431e,0x3a2a25][k%3],kind='glow')
+for x in (-.19,.07):
+    for z in (-.07,.07):rod((x,0,z),(x,.18,z),.011,0x5b3b28)
+box(.19,0,0,.16,.2,.14,0x8a6242);box(.19,.2,0,.18,.015,.16,LOG);box(.19,.215,-.06,.16,.13,.02,0x8a6242);box(.19,.09,.071,.12,.07,.006,0x5b3b28)
+for x,z,r in ((-3.74,-.8,.35),(-3.0,-.84,.35),(-3.5,-1.36,.35)):place('beach',x,z,r,.88,pad=(.26,.21));table()
+place('beach',-2.5,-.7,.12,1,pad=(.16,.06));box(0,.1,0,.3,.018,.07,0x4b7ba8)
+for x in (-.11,.11):rod((x,.1,-.03),(x,0,-.04),.009,0x2f4d70);rod((x,.1,.03),(x,0,.04),.009,0x2f4d70)
+
+# ------------------------------------------------- amber viral capsules
+def capsule(open_side):
+    cyl(0,0,0,.56,.035,0xb96c1d,30);cyl(0,.035,0,.52,.012,0xf0a63a,30)
+    mouth=V((.42,.74,.26)).normalized()
+    def cut(a,h):
+        e=h*pi/2;d=V((cos(e)*cos(a),sin(e),cos(e)*sin(a)))
+        return open_side and d.dot(mouth)>.74+.05*sin(a*5+1)+.03*sin(a*11)
+    dome(0,.03,0,.555,.46,.5,0xf6b23c,'amber',44,16,open_=cut)
+    dome(0,.03,0,.525,.43,.47,0xffd06a,'amber',44,16,open_=cut)
+    if open_side:
+        # A pale broken lip follows the opening.
+        e1=mouth.orthogonal().normalized();e2=mouth.cross(e1);pr=None
+        for i in range(41):
+            q=i/40*tau;o=.72+.03*sin(q*5);d=(mouth*cos(o)+(e1*cos(q)+e2*sin(q))*sin(o));b=(d.x*.55,.03+d.y*.455,d.z*.495)
+            if pr and d.y>.02 and pr[1]>.05:rod(pr,b,.014,0xffe3a0,5)
+            pr=b
+    lilac=[0x8f78c4,0x7a66b0,0xa58fd8]
+    for i in range(9 if open_side else 6):
+        a=i*2.4;d=sqrt((i+.5)/9);virus(.37*d*cos(a),.12+.13*(1-d)+.03*(i%3),.32*d*sin(a),.066,lilac[i%3])
+    if open_side:
+        for x,y,z,r in ((.16,.36,-.02,.07),(.3,.44,-.1,.075),(.2,.6,-.16,.062),(.44,.62,-.14,.075),(.31,.76,-.2,.055)):virus(x,y,z,r,lilac[2])
+place('infect',-14.03,11.269,0,1,pad=(.56,.5));capsule(True)
+place('infect',-13.751,12.942,.3,.74,pad=(.56,.5));capsule(False)
+
 # --------------------------------------------------------------- export
 def coded(v,f,c,ao):
     p=np.array([tuple(q) for q in v]);lo=p.min(0);span=(p.max(0)-lo).max();assert len(p)<65536
@@ -491,7 +579,7 @@ out={'sites':{}};total=0
 for name,kinds in sites.items():
     vs=[];fs=[]
     for k in kinds:
-        if k in('vault','glow'):continue
+        if k in('vault','glow','amber'):continue
         v,f,_=kinds[k];o=len(vs);vs+=v;fs+=[tuple(i+o for i in t) for t in f]
     tree=BVHTree.FromPolygons(vs,fs);out['sites'][name]={}
     for k,(v,f,c) in kinds.items():

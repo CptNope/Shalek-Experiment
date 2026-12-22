@@ -27,11 +27,24 @@ export function campus(scene,{clay,windows,cellWash,dusk}){
    gl_FragColor=vec4(mix(vec3(.86,.95,.98),vec3(.3,.47,.72),dusk*.75),a*(1.-.35*dusk));
    #include <colorspace_fragment>
   }`})
- const mats={solid:wall,glass,glow,vault}
+ // Honey-coloured resin: deep at the rim, clear in the middle, with a wet highlight.
+ const amber=vault.clone();amber.uniforms={dusk};amber.fragmentShader=`varying vec3 n,w;uniform float dusk;
+  void main(){
+   vec3 v=normalize(n);bool front=gl_FrontFacing;if(!front)v=-v;
+   float rim=smoothstep(.35,.95,1.-abs(v.z));
+   float shine=smoothstep(.962,.972,dot(v,normalize(vec3(-.52,.5,.69))));
+   vec3 c=mix(vec3(.96,.66,.2),vec3(.72,.36,.07),rim);
+   if(!front)c=vec3(.86,.5,.12);
+   c=mix(c,vec3(1.,.93,.66),shine*(front?1.:0.));
+   c*=mix(vec3(1.),vec3(.34,.42,.68),dusk);
+   gl_FragColor=vec4(pow(c,vec3(2.2)),front?max(.34+.6*rim,shine*.85):.42);
+   #include <colorspace_fragment>
+  }`
+ const mats={solid:wall,glass,glow,vault,amber}
  for(const kinds of Object.values(data.sites))for(const [kind,part] of Object.entries(kinds)){
   const mesh=new T.Mesh(painted(part),mats[kind])
   mesh.castShadow=mesh.receiveShadow=kind==='solid'||kind==='glass'
-  if(kind==='vault')mesh.renderOrder=3
+  if(kind==='vault'||kind==='amber')mesh.renderOrder=3
   scene.add(mesh)
  }
  const put=(o,[x,y,z,r,c],i)=>{o.position.set(x/1e3,y/1e3,z/1e3);o.rotation.y=x;o.scale.setScalar(r/1e3);return c}

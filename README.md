@@ -39,6 +39,7 @@ Open `index.html` locally to preview the standalone viewer. GitHub Pages serves 
 - `src/marine-motion.mjs` defines swimming routes and calculates body orientation from motion.
 - `src/viewer.html.in` contains the viewer layout and styles.
 - `src/landmarks.py` sculpts the tumour, stromal tissue, lava, dendritic cells and tree crowns in Blender 5.1 and writes `src/landmarks.json` with an editable `src/Landmarks.blend`. Run it with `blender --background --python src/landmarks.py`, or `pip install bpy` and `python src/landmarks.py`. `src/landmarks.mjs` places the results and paints the flowing lava.
+- `src/pace.mjs` watches frame times and lowers resolution, edge smoothing and shadow updates if the map runs slowly. Add `#lite` to the address to start light.
 - The ground shader in `src/scene.js` paints the tissue cells on sand and slate. The rounded shelves along each shore are generated beside it.
 - `src/buildings.py` models the campus, the field labs, the pier terminal and the sample stations in the same way. It writes `src/buildings.json` and `src/Buildings.blend`. `src/buildings.mjs` adds the lit windows and clear domes.
 - `src/sculpts.json` contains the mesh data used by the viewer. Blender is only needed to regenerate it. Running `blender --background --python src/sculpts.py` with Blender 4.2 overwrites both the mesh data and `src/Island-forms.blend`.
