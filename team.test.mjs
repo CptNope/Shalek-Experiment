@@ -87,17 +87,13 @@ test('every illustrated variant has a separate local original', async () => {
   const pairs = paths.flatMap((source, id) => {
     const actor = team.all.find(a => a.id === id)
     assert.ok(actor)
-    if (!source) {
-      assert.equal(actor.name, 'Island guide')
-      return []
-    }
     const image = readFileSync(new URL(source.split('/').pop(), root))
     assert.equal(image.toString('ascii', 8, 12), 'WEBP')
     return [actor]
   })
-  assert.equal(new Set(paths.filter(Boolean)).size, 37)
-  assert.equal(new Set(pairs.map(a => a.name)).size, 34)
-  assert.equal(pairs.length, 37)
+  assert.equal(new Set(paths).size, 38)
+  assert.equal(new Set(pairs.map(a => a.name)).size, 35)
+  assert.equal(pairs.length, 38)
 })
 
 test('comparison framing keeps the animated head on the right across screen sizes', () => {
@@ -130,5 +126,29 @@ test('weight shifts leave planted shoes still while the lifted foot moves', () =
     const planted = actor.id === 29 ? 16 : 32
     assert.ok(first.slice(0, planted).every((v, i) => Math.abs(v - last[i]) < 1e-6), actor.name)
     if (actor.id === 29) assert.notDeepEqual(first.slice(16), last.slice(16))
+  }
+})
+
+test('only people from the homepage illustration appear, with Alex at headquarters and the pier', () => {
+  assert.deepEqual(team.groups.map(g => g.some(a => a.name === 'Alex K. Shalek')), [true, false, true, false, false, false])
+  assert.ok(!team.all.some(a => /guide/i.test(a.name)))
+})
+
+test('a greeting raises the free hand, then returns to the resting pose', () => {
+  for (const actor of team.all.filter(a => a.free)) {
+    const hand = actor.arms.find(a => a.d === actor.free).hand
+    const heightAt = t => { actor.animate(t, true); return hand.matrixWorld.elements[13] }
+    // Choose a moment when no spontaneous wave is under way.
+    let t = 0
+    for (let k = 0; k < 40; k++) {
+      actor.helloAt = -100
+      const quiet = [0, 1.4, 3].map(d => heightAt(k * .5 + d))
+      if (Math.max(...quiet) - Math.min(...quiet) < .03) { t = k * .5; break }
+    }
+    const rest = heightAt(t + 1.4), before = heightAt(t + 3)
+    actor.helloAt = t
+    assert.ok(heightAt(t + 1.4) > rest + .06, actor.name)
+    assert.ok(Math.abs(heightAt(t + 3) - before) < 1e-9, actor.name)
+    actor.helloAt = -100
   }
 })

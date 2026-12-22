@@ -9,16 +9,18 @@ An interactive Three.js interpretation of the [Shalek Lab homepage](https://shal
 - Drag to orbit, scroll or pinch to zoom, and Shift-drag to pan.
 - Press **1–6** to visit a location or **Escape** to return to the overview.
 - Choose **People in 3D** at a location, click a figure while zoomed in, or press **T**. Drag to rotate a portrait. Use the magnifier, pinch, scroll or press **+** and **−** for a closer look. The left and right arrows change people while keeping your angle and zoom. Press **Escape** to return.
-- In a portrait, select **Compare** or press **C** to browse all 37 original drawings and their moving models. The magnifier zooms both panels. Drag to rotate the model. Toggle **Compare** again for the current model’s local group.
+- In a portrait, select **Compare** or press **C** to browse all 38 original drawings and their moving models. The magnifier zooms both panels. Drag to rotate the model. Toggle **Compare** again for the current model’s local group.
 - Press **D** to cycle through both dragons and the map.
 - Press **C** for a side-by-side comparison. Use the left and right arrows to change views.
 - Press **Space** to pause or resume. The animation starts paused if reduced motion is enabled.
 
 ## People on the islands
 
-The six locations have 16, 16, 10, 11, 12 and 11 placements respectively. The models interpret the team illustrations from the [original interactive map](https://shaleklab.com/) with hand-built Three.js geometry, including a runner, two snowboarding variants and companion animals. The placement coordinates are adapted to the 3D landscape. An original island guide occupies the two director positions at headquarters and the pier.
+The six locations have 16, 16, 10, 11, 12 and 11 placements respectively. The models interpret the team illustrations from the [original interactive map](https://shaleklab.com/) with hand-built Three.js geometry, including a runner, two snowboarding variants and companion animals. The placement coordinates are adapted to the 3D landscape. Alex Shalek appears at headquarters and the pier, as on the homepage. Everyone on the map comes from the homepage illustration.
 
-The portrait tour includes 34 people and three sports variants. The static references are the original illustrations from [Shalek Lab](https://shaleklab.com/), credited to their respective creators. Paths in `src/illustrations/sources.json` are relative to `https://shaleklab.com/wp-content/uploads/`. The guide is an original design and has no reference. The build embeds the illustrations for offline viewing. All movement and rotation use the same jointed meshes as the island view.
+People greet you when you visit a location or open a portrait. In between they wave now and then, shift their weight and turn to talk to the person beside them. Wind moves the trees and the flag, the tissue swells slowly and bright pulses run down the lava.
+
+The portrait tour includes 35 people and three sports variants. The static references are the original illustrations from [Shalek Lab](https://shaleklab.com/), credited to their respective creators. Paths in `src/illustrations/sources.json` are relative to `https://shaleklab.com/wp-content/uploads/`. The build embeds the illustrations for offline viewing. All movement and rotation use the same jointed meshes as the island view.
 
 ## Development
 

@@ -13,7 +13,7 @@ const poses=[
  [18,7,-4, 4,'step','cup','peace',.598,1.04,'fcf2e1'], // Kasey
  [19,9,-1,-2,'narrow','pocket','pocket',.367,1.21,'252022'], // Ameerah
  [18,4,-2, 2,'broad','loose','pocket',0,1.14,'343437'], // Sergio
- [12,7,0,  0,'broad','wave','waist',0,1,'27364b'], // Original guide
+ [30,10,-2,0,'broad','loose','waist',0,1.04,'4b505c'], // Alex
  [25,5,3, -4,'step','wave','pocket',0,.99,'a3acb5'], // Adam
  [30,17,1,-2,'cross','pocket','pocket',0,1.06,'f4f0e9'], // Trent
  [15,9,3, -2,'wide','flower','waist',.336,1.24,'d6cbb8'], // Daniela

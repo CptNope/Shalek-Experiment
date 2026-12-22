@@ -18,7 +18,7 @@ const wardrobe = [
  ['Kasey Tenggren','9d5937','327354','78a5cc','dogs','peace'],
  ['Ameerah Schmidt','483535','50744e','282831','jacket specs','pocket'],
  ['Sergio Triana','15141c','88898b','41616e','','pocket'],
- ['Island guide','382337','008893','1a4662','lanyard yellowcap','wave'],
+ ['Alex K. Shalek','2d1d19','d3d3d6','4d5260','shorts beard shades','hip'],
  ['Adam Rubin','613e2d','a69f9b','323243','beard','wave'],
  ['Trent Campos','4b2e27','324880','1d1d25','','relaxed'],
  ['Daniela Russo','d3ac7c','c8a97e','27272b','jacket','flower'],
@@ -51,7 +51,7 @@ const likeness=[
  // head width, height, eye spacing, smile width, shoulder width
  [95,102,91,89,99],[99,101,94,114,95],[94,105,100,115,108],[99,101,98,119,108],
  [94,108,95,119,97],[94,97,101,94,106],[96,103,94,104,97],[102,97,99,119,99],
- [98,100,100,117,98],[94,105,97,86,92],[101,98,100,93,109],[100,100,100,112,100],
+ [98,100,100,117,98],[94,105,97,86,92],[101,98,100,93,109],[97,103,97,92,113],
  [94,104,96,102,103],[97,100,103,118,108],[94,105,102,118,94],[93,105,92,95,97],
  [96,101,101,82,95],[100,98,101,96,104],[96,102,99,107,95],[92,105,101,97,92],
  [97,101,99,111,94],[95,103,98,119,97],[97,101,94,113,89],[93,104,99,109,92],
@@ -61,7 +61,7 @@ const likeness=[
 ]
 const skin=[
  'ffcfb8','ae7061','ffccb7','f89c78','ffe0c9','ffc7a4','ffe0db','d69a81',
- 'ffceb0','ffceb3','d9987c','945139','ffdac0','f0b593','ffd6c4','ffddd1',
+ 'ffceb0','ffceb3','d9987c','ffccb0','ffdac0','f0b593','ffd6c4','ffddd1',
  'ffcfb3','f7c2a3','9c5834','ffc5a6','fabc90','ffcfb0','ffdfc9','ffcab6',
  'ffe1c9','bc7952','ffbd93','ffe2cb','ffd8b9','efab7c','ffcfac','ffceaa',
  'ffbb9c','ffc2ab','ffb99f'
@@ -71,7 +71,7 @@ const skin=[
 const featuresByPerson=[
  [1,.12,.70,1.12],[3,.09,.71,1.01],[2,.04,.63,1.23],[1,.14,.61,1.06],
  [2,.11,.64,1.08],[1,.13,.53,.93],[1,.14,.61,1.13],[3,.06,.68,1.04],
- [0,.18,.63,.92],[1,.14,.82,1.02],[3,.07,.84,1.05],[0,.1,.95,1],
+ [0,.18,.63,.92],[1,.14,.82,1.02],[3,.07,.84,1.05],[2,.11,.68,1.12],
  [2,.17,.65,1.2],[1,.19,.79,.99],[1,.19,.67,.93],[1,.16,.77,.98],
  [1,.10,.68,1.04],[3,.14,.54,.86],[1,.13,.92,1.03],[1,.15,.57,.97],
  [0,.19,.81,1],[1,.12,.68,.85],[1,.13,.68,.93],[1,.12,.54,.82],
@@ -85,6 +85,7 @@ const color=hex=>new T.Color('#'+hex)
 const tint=(hex,n)=>color(hex).multiplyScalar(n).getHexString()
 const vec=(...p)=>new T.Vector3(...p)
 const up=vec(0,1,0)
+const ease=u=>{u=Math.min(1,Math.max(0,u));return u*u*(3-2*u)}
 const node=(parent,x=0,y=0,z=0)=>{
  const g=new T.Object3D()
  g.position.set(x,y,z)
@@ -231,11 +232,19 @@ function makePerson([id,x,z,y,facing],zone,slot){
   }
   box(chest,'96bfd7',0,.265,.152,.093,.028,.008)
  }
- if(has('pendant')||has('lanyard')){
+ if(has('pendant')){
   for(let d of [-1,1])line(chest,ink,[d*.094,.519,.065],[d*.057,.447,.137],.006,true)
   for(let d of [-1,1])line(chest,ink,[d*.057,.447,.137],[0,.343,.164],.006,true)
-  if(has('lanyard'))box(chest,snow,0,.28,.168,.104,.12,.017)
   oval(chest,'2ca5a0',0,.341,.168,.028,.037,.013)
+ }
+ if(has('shades')){
+  // Sunglasses hooked over the collar by one arm.
+  for(let j=0;j<2;j++){
+   oval(chest,'2b2c33',-.034-.012*j,.415-j*.105,.148,.04,.046,.012,0,0,.16)
+   detail(chest,'53565f',-.04-.012*j,.422-j*.105,.158,.023,.027,.006,0,0,.16)
+   line(chest,'2b2c33',[-.034-.012*j,.452-j*.19,.147],[-.082-.012*j,.468-j*.215,.13],.008,true)
+  }
+  line(chest,'2b2c33',[-.036,.374,.153],[-.042,.35,.153],.009)
  }
  if(has('tote')){
   box(chest,'ba8050',-.302,.147,-.011,.164,.28,.135)
@@ -295,6 +304,14 @@ function makePerson([id,x,z,y,facing],zone,slot){
   oval(head,hair,0,-.192,.056,trim?.155:.165,trim?.085:.092,.144)
   for(let d of [-1,1])oval(head,hair,.177*d,-.135,.079,.032,.104,.054,.12,0,-d*.51)
  }
+ if(identity===11)for(const d of [-1,1]){
+  // The moustache runs down into the beard.
+  for(let j=0;j<9;j++)oval(nod,hair,d*(.058+.0065*j),-.092-.0105*j,.199-.0035*j,.02,.022,.013,0,0,d*.45)
+ }
+ if(identity===11)for(let j=0;j<22;j++){
+  const u=((j*.618)%1-.5)*1.5,v=(j*.37)%1
+  detail(head,j%3?'8d8078':'b0a299',.115*u,-.17-.065*v+.05*u*u,.213-.05*u*u-.012*v,.0045,.018,.006,0,0,-u*.4,true)
+ }
  if([0,1,7].includes(identity)){
   const scruff=tint(identity===0?hair:face,identity===0?1.49:.56)
   for(let k=-10;k<=10;k++){
@@ -316,10 +333,6 @@ function makePerson([id,x,z,y,facing],zone,slot){
   part(mouth,'lip','743f40',0,0,.207,1,identity===27?.49:1,1)
  }
  styleHair({head,part,oval,node,motions,hair,locks,identity,style,tint})
- if(has('yellowcap')){
-  oval(head,brass,0,.21,0,.277,.149,.26)
-  oval(head,brass,0,.172,.239,.219,.019,.173)
- }
  if(has('sun')||has('goggles')){
   for(let d of [-1,1])oval(head,'28425b',d*.089,.206,.228,.104,.062,.02)
   box(head,'56bbcc',0,.221,.247,.286,.016,.015)
@@ -487,6 +500,15 @@ function makePerson([id,x,z,y,facing],zone,slot){
  }
  if(has('shoulderCat'))pet(chest,-.231,.452,-.037,.713,'594f51',snow,true,true)
  if(pose==='cradle')pet(chest,-.131,.188,.221,.888,'39333c',snow,true,true)
+ // The arm that is free to wave hello, if this pose leaves one free.
+ const idle=['loose','waist','pocket'],free=board||run||pose==='cradle'?0:idle.includes(style.right)&&pose!=='purse'&&!has('phones')?1:idle.includes(style.left)?-1:0
+ const envelope=(t,length)=>t<=0||t>=length?0:ease(t/.55)*ease((length-t)/.7)
+ const self={helloAt:-100,talk:null}
+ // A wave on request, plus one every so often in a different order per person.
+ function hello(time,portrait){
+  const cycle=portrait?13:31,turn=((time+id*7.3+slot*2.9)%cycle+cycle)%cycle
+  return Math.max(envelope(time-self.helloAt,2.9),envelope(turn-cycle+3.4,2.9))
+ }
  function animate(time,portrait){
   const a=time*(1.68+.17*cos(id*4))+id*1.81+slot*.6
   const beat=time*8.31+zone, breath=sin(a), gesture=.5+.5*sin(.81*a)
@@ -508,7 +530,7 @@ function makePerson([id,x,z,y,facing],zone,slot){
    root.rotation.set(.102+.062*breath,facing+.11*breath,.15+.103*sin(a*.78),'YXZ')
   }
   const glance=glanceAt(time+id),still=!run&&!board&&pose!=='point'
-  const weight=still?.017*Math.tanh(1.4*sin(.37*a+identity)):0
+  const weight=still?.023*Math.tanh(2.1*sin(.37*a+identity)):0
   const low={knee:.891,cross:.906,ankle:.904,bend:.912,kick:.923}
   hip.position.y=crouch?.538+.029*breath:board?.881+.022*breath:(low[style.stance]??.928)+.002*breath
   hip.position.x=weight+(style.stance==='knee'?.062:style.stance==='bend'?.045:0)
@@ -533,13 +555,29 @@ function makePerson([id,x,z,y,facing],zone,slot){
   head.rotation.set(run?-.148:crouch?-.24:-.106+.046*sin(1.27*a)+nodAmount+glanceDown,
    style.turn+(run?-.112*cos(beat):.084*sin(.68*a+.65)+petSide*.258*glance),
    style.tip-style.lean*.65+.034*cos(.74*a)+petSide*.079*glance)
+  const wave=free?hello(time,portrait):0
+  if(wave){
+   head.rotation.y+=wave*(-.55*style.turn-.07*free)
+   head.rotation.x-=.05*wave
+   head.rotation.z+=.07*wave*free*sin(time*2.6)
+   chest.rotation.z-=.025*wave*free
+  }
+  // Neighbours take turns to look at each other: one talks, one nods along.
+  if(self.talk&&!portrait&&still){
+   const {yaw,beat:offset,lead}=self.talk
+   const turn=((time+offset)%11+11)%11,look=envelope(turn,6.2)*(1-wave)
+   head.rotation.y+=(yaw-head.rotation.y)*look*.85
+   chest.rotation.y+=yaw*.16*look
+   const speaking=(turn<3.1)===lead
+   head.rotation.x+=look*(speaking?.035*sin(time*5.1+id):.075*Math.max(0,sin(time*3.3+id)))
+  }
   const blink=Math.pow(Math.max(0,cos(a*.96+.26*sin(.83*a))),138)
   for(const eye of eyes){
    eye.scale.y=(lid+.11)*(1-.955*blink)
    eye.children[0].position.x=.006+.005*Math.tanh(3.4*sin(a*.69+identity))
   }
-  for(const brow of brows)brow.position.y=.049+.006*cos(1.14*a)
-  mouth.scale.y=1+.152*sin(a*.91)
+  for(const brow of brows)brow.position.y=.049+.006*cos(1.14*a)+.014*wave
+  mouth.scale.y=1+.152*sin(a*.91)+.24*wave
   // Solve the two segments against a fixed ankle and a preferred knee direction.
   for(const {upper,lowerJoint,foot,side:d} of legs){
    if(run){
@@ -606,6 +644,14 @@ function makePerson([id,x,z,y,facing],zone,slot){
    }else{
     elbowGoal.z+=.013*breath
    }
+   const hi=d===free?wave:0
+   if(hi){
+    // Swing out and up through an arc, then wave from the elbow.
+    const arc=sin(PI*hi)
+    elbowGoal.lerp(vec(d*.41,.33,.1),hi)
+    wristGoal.lerp(vec(d*(.47+.1*sin(time*7.4)*hi),.57,.17),hi)
+    wristGoal.x+=d*.09*arc;wristGoal.z+=.05*arc
+   }
    shoulder.quaternion.setFromUnitVectors(down,elbowGoal.sub(shoulder.position).normalize())
    elbowGoal.copy(shoulder.position).addScaledVector(down.clone().applyQuaternion(shoulder.quaternion),.261)
    const target=wristGoal.sub(elbowGoal)
@@ -614,12 +660,13 @@ function makePerson([id,x,z,y,facing],zone,slot){
    if(action==='waist'||action==='pocket'||action==='wave'||action==='greet'||action==='peace'){
     hand.quaternion.copy(total).invert()
     hand.rotateZ(action==='waist'?-d*1.37:action==='pocket'?-d*.34:PI+wristTilt-d*.25)
-   }else hand.rotation.z=wristTilt
+   }else hand.rotation.set(0,0,wristTilt)
+   if(hi)hand.quaternion.slerp(total.clone().invert().multiply(new T.Quaternion().setFromAxisAngle(vec(0,0,1),PI+.3*sin(time*7.4-.7)-d*.25)),hi)
   }
   for(const f of motions)f(time+id)
   root.updateMatrixWorld(true)
  }
- return {id,name,zone,slot,x,y,z,height,facing,angle:style.angle,root,head,pieces,animate}
+ return Object.assign(self,{id,name,zone,slot,x,y,z,height,facing,angle:style.angle,still:!run&&!board,free,arms,root,head,pieces,animate})
 }
 
 
@@ -627,6 +674,19 @@ function makePerson([id,x,z,y,facing],zone,slot){
 // Batch by shape so the number of draw calls is independent of the team size.
 export function makeTeam(scene,paper=null){
  const groups=placements.map((zone,i)=>zone.map((p,j)=>makePerson(p,i,j)))
+ // Pair people who stand close enough to chat.
+ for(const group of groups)for(const a of group){
+  if(!a.still||a.talk)continue
+  const near=group.filter(b=>b!==a&&b.still&&!b.talk).map(b=>[Math.hypot(b.x-a.x,b.z-a.z),b]).sort((p,q)=>p[0]-q[0])[0]
+  if(!near||near[0]>1.1)continue
+  const b=near[1],yawTo=(p,q)=>{
+   const v=Math.atan2(q.x-p.x,q.z-p.z)-(p.facing-p.angle*.61)
+   return Math.max(-.95,Math.min(.95,Math.atan2(sin(v),cos(v))))
+  }
+  const beat=a.slot*2.7+a.zone
+  a.talk={yaw:yawTo(a,b),beat,lead:true};b.talk={yaw:yawTo(b,a),beat,lead:false}
+ }
+ const greet=(zone,time)=>{for(const a of groups[zone])a.helloAt=time+.7+a.slot*.13}
  const all=groups.flat(),matrix=new T.Matrix4()
  const studio=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.01,40)
  const lamp=new T.DirectionalLight(0xffeed5,1.93)
@@ -829,5 +889,5 @@ export function makeTeam(scene,paper=null){
   camera.updateProjectionMatrix()
   return 2*size*w/h
  }
- return {groups,all,draw,studio,camera,poseCamera}
+ return {groups,all,greet,draw,studio,camera,poseCamera}
 }

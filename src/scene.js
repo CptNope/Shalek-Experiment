@@ -250,7 +250,7 @@ function poolAt(x,z,w,h,a,opacity,rect=false){
 
 
 const dusk={value:0}
-const palette={footprint:{value:footprintTexture},dusk,paperWash:{value:dryPaint},meadow:{value:fieldPaint},beachSand:{value:dunePaint},canopy:{value:leafPaint},slate:{value:stonePaint}}
+const palette={tick:{value:0},footprint:{value:footprintTexture},dusk,paperWash:{value:dryPaint},meadow:{value:fieldPaint},beachSand:{value:dunePaint},canopy:{value:leafPaint},slate:{value:stonePaint}}
 const pigmentGL=`uniform sampler2D paperWash,meadow,beachSand,canopy,slate;
 uniform float dusk;
 vec3 srgbInk(vec3 color){return sRGBTransferEOTF(vec4(max(vec3(0.),color),1.)).rgb;}
@@ -267,12 +267,33 @@ function bindSurface(mat){
  mat.customProgramCacheKey=()=> 'gouache'+kind
  mat.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,palette);shadowSample(shader)
-  shader.vertexShader='varying vec3 brushCoords;varying vec3 localGrain;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+  shader.vertexShader='uniform float tick;varying vec3 brushCoords;varying vec3 localGrain;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
    localGrain=position;
    brushCoords=position;
    #ifdef USE_INSTANCING
      brushCoords=(instanceMatrix*vec4(position,1.)).xyz;
-   #endif`)
+     vec3 seat=instanceMatrix[3].xyz;
+     #if PAINTKIND==2
+       // Gusts roll across the island. The crowns lean and their leaves flutter.
+       float gust=.5+.5*sin(seat.x*.55+seat.z*.38-tick*1.15);
+       float lift=max(0.,seat.y-.45);
+       vec3 wind=vec3(.055*gust+.016*sin(tick*2.6+seat.x*5.+position.y*2.),.012*sin(tick*3.1+seat.z*6.+position.x*3.),.022*gust*sin(tick*1.7+seat.z*3.));
+       wind*=smoothstep(0.,.5,lift+.1)*(1.+.25*position.y);
+       mat3 seatScale=mat3(instanceMatrix);
+       transformed+=vec3(dot(wind,seatScale[0])/dot(seatScale[0],seatScale[0]),dot(wind,seatScale[1])/dot(seatScale[1],seatScale[1]),dot(wind,seatScale[2])/dot(seatScale[2],seatScale[2]));
+     #elif PAINTKIND==6
+       // Cells swell in slow waves through the tissue; a few are about to divide.
+       float own=fract(sin(dot(seat,vec3(12.9,78.2,37.7)))*43758.5);
+       float swell=.035*sin(tick*1.25+seat.x*1.4+seat.y*1.1);
+       swell+=step(.9,own)*.13*pow(.5+.5*sin(tick*.9+own*60.),3.);
+       transformed*=1.+swell;
+     #elif PAINTKIND==8
+       float own=fract(sin(dot(seat,vec3(12.9,78.2,37.7)))*43758.5);
+       float hot=smoothstep(5.3,5.9,seat.y);
+       transformed*=1.+(.05+.1*hot)*sin(tick*(1.7+2.*own)+own*40.);
+       transformed.y+=hot*.22*sin(tick*2.3+own*30.);
+     #endif
+   #endif`.replaceAll('PAINTKIND',String(kind)))
   shader.fragmentShader=pigmentGL+'\nvarying vec3 brushCoords; varying vec3 localGrain;\n'+shader.fragmentShader
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     vec3 pos=brushCoords;
@@ -868,15 +889,25 @@ building(.02,4.32,1.04,.64,.94,.84)
 building(-2.59,3.39,.91,.98,.83,.17)
 function flag(x,z,s){
  cyl(x,.53+s*.5,z,.03,s,iron)
- box(x+s*.19,.5+s*.87,z,.4*s,.25*s,.044,0x14438a)
- const nodes=[[.128,.019],[.19,.077],[.271,.038],[.228,-.072],[.16,-.047],[.195,.015]]
- for(let j=0;j<nodes.length;j++){
-  let [a,b]=nodes[j],[c,d]=nodes[(j+1)%nodes.length]
-  for(let side of [-1,1]){
-   orb(x+s*a,.5+s*(.87+b),z+.023*side,.014*s,.014*s,.009,white)
-   rod([x+s*a,.5+s*(.87+b),z+.024*side],[x+s*c,.5+s*(.87+d),z+.024*side],.005*s,white)
+ // Cloth pinned along the pole, rippling harder toward the free edge.
+ const cn=document.createElement('canvas');cn.width=256;cn.height=160
+ const c=cn.getContext('2d');c.fillStyle='#14438a';c.fillRect(0,0,256,160)
+ const nodes=[[82,68],[122,31],[173,56],[146,126],[102,110],[125,70]]
+ c.strokeStyle=c.fillStyle='#f4efe3';c.lineWidth=5;c.beginPath()
+ nodes.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.closePath();c.stroke()
+ for(const [a,b] of nodes){c.beginPath();c.arc(a,b,9,0,tau);c.fill()}
+ const map=new T.CanvasTexture(cn);map.colorSpace=T.SRGBColorSpace
+ const geo=new T.PlaneGeometry(.42*s,.26*s,14,4);geo.translate(.21*s,0,0)
+ const cloth=new T.Mesh(geo,new T.MeshStandardMaterial({map,side:T.DoubleSide,roughness:1}))
+ cloth.position.set(x,.5+s*.87,z);cloth.castShadow=true;scene.add(cloth)
+ const rest=geo.attributes.position.clone(),p=geo.attributes.position
+ update.push(t=>{
+  for(let k=0;k<p.count;k++){
+   const u=rest.getX(k)/(.42*s),v=rest.getY(k)
+   p.setXYZ(k,rest.getX(k)*(1-.05*u),v+s*u*(.012*sin(t*3.1-u*5)-.018*u),s*.062*u*sin(t*4.7-u*7.5+v*3))
   }
- }
+  p.needsUpdate=true;geo.computeVertexNormals()
+ })
 }
 flag(-.78,3.18,1.22)
 arrange(-4.01,-1.87,-4.49,-1.88,0,.567,()=>{
@@ -1061,9 +1092,11 @@ for(let i=0;i<63;i++){
  let g=group(),r=R(.041,.198),a=R(0,tau),ph=rand(),v=R(.38,1.37),h=R(.66,2.42)
  batch(g,()=>{const col=pick([0xffdf31,0xff6824,0xffb20a]);orb(0,0,0,r,r*(i%4?1.05:.62),r,col,hotWash)});pack(g)
  update.push(t=>{
- let p=(ph+t*.68)%1
- g.position.set(10.715+v*p*cos(a),5.676+h*4*p*(1-p),-5.118+v*p*sin(a))
- g.scale.setScalar(1-p*.58)
+  const clock=ph+t*.44,p=clock%1,round=Math.floor(clock),kick=.75+.5*abs(sin(round*12.9+i*4.1))
+  const spin=a+round*2.4,out=v*1.25*(1-(1-p)**1.6)
+  g.position.set(10.715+out*cos(spin),5.95+h*3.6*kick*p*(1-p)-1.15*p*p,-5.118+.8*out*sin(spin))
+  const climb=max(0,1-2*p)
+  g.scale.set(1-.18*climb,1+.32*climb,1-.18*climb).multiplyScalar(min(1,p*9)*min(1,(1-p)*3.4))
  })
 }
 for(let i=0;i<12;i++){
@@ -2107,6 +2140,7 @@ function reset(){
  az=tau*Math.round(yaw/tau)+(portrait?PI/2:0);el=portrait?1.015:.72;magnify=1;focus.set(0,portrait?1.08:1.94,portrait?1.1:0)
 }
 function visit(i){
+ team.greet(i,time)
  following=-1;followUI();dirty=true;sel=i;showMenu(false);markers()
  const [label,x,y,z,desc,link,url]=locations[i]
  $('people').querySelector('em').textContent=team.groups[i].length
@@ -2177,6 +2211,7 @@ function portraitOf(actor){
   spin=0;tilt=.087;portraitZoom=0;setPortraitZoom(0)
  }
  selectedPerson=actor;dirty=true;showMenu(false)
+ actor.helloAt=time+.45
  const group=roster(actor)
  $('matchDrawing').hidden=!drawings[actor.id]
  $('matchDrawing').setAttribute('aria-pressed',String(paired))
@@ -2203,7 +2238,7 @@ $('matchDrawing').onclick=()=>{
 }
 // Horizontal position of the face within each original. A fixed anchor keeps
 // printed artwork still as the 3D figure breathes, turns and shifts its weight.
-const faceX=[.49,.46,.41,.38,.63,.46,.605,.51,.50,.46,.46,0,.574,.54,.608,.46,.53,.573,.635,.42,.51,.662,.59,.58,.48,.726,.47,.54,.49,.483,.51,.44,.51,.575,.57,.522,.357,.519]
+const faceX=[.49,.46,.41,.38,.63,.46,.605,.51,.50,.46,.46,.42,.574,.54,.608,.46,.53,.573,.635,.42,.51,.662,.59,.58,.48,.726,.47,.54,.49,.483,.51,.44,.51,.575,.57,.522,.357,.519]
 function frameDrawing(actor,zoom){
  const img=$('drawing'),i=actor.id
  if(!img.naturalWidth)return
@@ -2414,7 +2449,7 @@ function frame(now){
  dusk.value=light;hemi.intensity=2.06-light*1.178;sun.intensity=1.73-light*.94
  hemi.color.set(0xfff7ec).lerp(C(0x648cfe),light);sun.color.set(0xffeed3).lerp(C(0x759dff),light)
  windows.emissive.set(0xffad31).multiplyScalar(light*1.21)
- uniforms.t.value=time;uniforms.dark.value=light
+ uniforms.t.value=palette.tick.value=time;uniforms.dark.value=light
  const w=span*.5/zoom,h=w*H/W
  team.draw(time,null,aim,w*2)
  Object.assign(cam,{left:-w,right:w,top:h,bottom:-h})

@@ -57,9 +57,11 @@ export function lava(scene,paper,time){
    vec2 p=vPos.xz+vec2(.39,-.87)*vPos.y;
    float swirl=texture2D(paper,p*.83+vec2(0.,t*.021)).r-.5;
    float drift=texture2D(paper,p*vec2(.52,.31)+vec2(.3,t*.034)).r-.5;
+   // Brighter pulses travel down each channel. Whole cycles hide the wrap in vRun.
+   float pulse=.5*sin(vRun*169.646-t*1.9)+.5*sin(vRun*75.398-t*1.15+swirl*3.);
    vec3 n=normalize(vWorld),v=normalize(vView);
    float sun=dot(n,normalize(vec3(-.42,.86,.3)));
-   float h=vHeat+.2*swirl+.5*drift+.12*(sun-.5);
+   float h=vHeat+.2*swirl+.5*drift+.12*(sun-.5)+.17*pulse*smoothstep(.1,.7,vHeat);
    float e=max(fwidth(h)*.7,.018);
    vec3 c=vec3(.33,.075,.13);
    c=mix(c,vec3(.655,.125,.09),smoothstep(.2-e,.2+e,h));

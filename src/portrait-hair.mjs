@@ -48,7 +48,7 @@ export function hairGeometry(name,close,mirror=false){
 const cuts=[
  [.068,1.08,-1,'sweep'],[.075,.95,-1,'sweep'],[-.035,1,1,'part'],[.082,.94,-1,'short'],
  [-.061,.92,1,'short'],[.083,.91,-1,'short'],[.058,.94,-1,'short'],[.023,.98,-1,'curl'],
- [.006,1,1,'bangs'],[-.031,.97,1,'part'],[.016,1.08,-1,'part'],[0,.97,1,'curl'],
+ [.006,1,1,'bangs'],[-.031,.97,1,'part'],[.016,1.08,-1,'part'],[.03,1.1,-1,'sweep'],
  [.033,1.04,-1,'sweep'],[-.04,1.14,1,'part'],[-.019,.935,1,'part'],[.068,1.02,-1,'sweep'],
  [-.044,1.04,1,'part'],[.064,.952,-1,'short'],[0,1.09,1,'curl'],[-.027,.975,1,'part'],
  [-.052,1.012,1,'part'],[.054,.975,-1,'part'],[-.032,.969,1,'part'],[-.022,.929,1,'part'],
@@ -59,7 +59,7 @@ const cuts=[
 
 export function styleHair({head,part,oval,node,motions,hair,locks,identity:i,style,tint}){
  const [partX,volume,direction,cut]=cuts[i]
- const {sin,cos}=Math
+ const {sin,cos,PI}=Math
  const long=style.fall>.23,curly=cut==='curl'
  const layered=[8,16,20,21,25,27,28].includes(i)
  const fall=style.fall
@@ -94,9 +94,9 @@ export function styleHair({head,part,oval,node,motions,hair,locks,identity:i,sty
    const x=rad*cos(a),y=.265-v*(.223-.091*sin(a)),z=.91*rad*sin(a)-.029
    const r=radius*(.937+.125*cos(j))
    oval(head,j%4?hair:locks,x,y,z,r,r*1.14,r)
-   if(i!==11)part(head,'curl',j%5?tint(hair,1.19):parting,x,y+.038,z+.035,.627,.464,.752,.087,a,.34*sin(a),true)
+   part(head,'curl',j%5?tint(hair,1.19):parting,x,y+.038,z+.035,.627,.464,.752,.087,a,.34*sin(a),true)
   }
-  if(i!==11)for(let j=-4;j<=4;j++){
+  for(let j=-4;j<=4;j++){
    const x=j*.045,y=.163+.027*cos(j*2.7),z=.178-.006*j*j
    oval(head,hair,x,y,z,.052,.061,.041)
    part(head,'curl',locks,x,y+.028,z+.028,.48,.518,.663,0,.28*j,.22*sin(j),true)
@@ -128,6 +128,17 @@ export function styleHair({head,part,oval,node,motions,hair,locks,identity:i,sty
     part(head,'fringe',j%3?hair:locks,u+partX*.59,.025*sin(j*4),-.019*Math.abs(u)*7,(j%3===0?-1:1)*.804,.98,1,0,0,i===8?.074:.171)
    }
   }
+ }
+ if(i===11){
+  // Swept crown with loose ends over the ears and nape.
+  for(const d of [-1,1]){
+   oval(head,hair,.2*d,.01,-.1,.058,.15,.1)
+   for(let j=0;j<4;j++)part(head,'tip',j%2?hair:locks,d*(.226-.028*j),-.12-.018*(j%2),-.075-.036*j,.034,.12,.03,0,0,PI+d*(.5-.1*j))
+   part(head,'tip',hair,d*.262,.075,.02,.036,.1,.034,0,0,-d*1.9)
+  }
+  // Bridge the parting and comb the front back over it.
+  oval(head,hair,.02,.226,.045,.15,.088,.14)
+  for(let j=0;j<6;j++)oval(head,j%2?locks:hair,-.105+.05*j,.236+.012*cos(j*2.1),.092-.004*j,.03,.062,.085,.5,0,.22-.1*j)
  }
  if(i===22){
   oval(head,'93293b',.064,.282,-.025,.102,.048,.096)
