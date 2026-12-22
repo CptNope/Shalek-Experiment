@@ -674,6 +674,33 @@ const landMats=Array.from({length:4},(_,island)=>{
     vec2 g=floor(p),uv=fract(p);uv=uv*uv*(3.-2.*uv);
     return mix(mix(randAt(g),randAt(g+vec2(1,0)),uv.x),mix(randAt(g+vec2(0,1)),randAt(g+1.),uv.x),uv.y);
   }
+  // The infected west meets healthy sand along this line, read off the drawing.
+  float frontier(vec2 p){
+   float z=p.y,x=-8.75;
+   x=mix(x,-8.95,smoothstep(4.5,5.5,z));x=mix(x,-9.5,smoothstep(5.5,6.8,z));x=mix(x,-10.35,smoothstep(6.6,7.6,z));
+   x=mix(x,-10.9,smoothstep(7.5,8.8,z));x=mix(x,-10.2,smoothstep(9.2,11.,z));x=mix(x,-8.6,smoothstep(10.9,13.,z));
+   return p.x-x;
+  }
+  // Whole cells overlap along that line. x: slate, y: in-between grey, z: nucleus, w: ring highlight.
+  vec4 border(vec2 p){
+   vec4 res=vec4(1.-smoothstep(-.012,.012,frontier(p)),0.,0.,0.);
+   vec2 q=p*vec2(1.65,1.85),id=floor(q);
+   for(int layer=0;layer<3;layer++)for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+    vec2 g=id+vec2(i,j);float own=randAt(g+21.7);
+    if(int(own*3.)!=layer)continue;
+    vec2 c=g+.5+.5*(vec2(randAt(g+3.1),randAt(g+8.6))-.5),d=q-c;
+    float at=frontier(c/vec2(1.65,1.85)),lot=randAt(g+33.3),r=(.5+.16*randAt(g+5.5))*(1.+.05*sin(atan(d.y,d.x)*3.+own*30.)),k=length(d)/r;
+    if(abs(at)>1.5)continue;
+    bool stray=lot>.8,mid=abs(at)<.5&&lot<.3;
+    if(abs(at)>.55&&!stray)continue;
+    float body=1.-smoothstep(.965,1.035,k),slate=at<0.?1.:0.;
+    if(stray&&at>0.)slate=1.;
+    if(stray&&at<0.)mid=true;
+    res=mix(res,vec4(slate,mid?1.:0.,0.,stray?1.:.35),body);
+    res.z=mix(res.z,1.,(1.-smoothstep(.36,.42,k))*(stray||lot>.45?1.:0.));
+   }
+   return res;
+  }
   // Rounded tissue cells: x is the body, y its nucleus, z a shaded lower edge.
   vec3 tissue(vec2 p,float fill){
    vec2 id=floor(p);vec3 best=vec3(0.);float near=9.;
@@ -707,7 +734,7 @@ const landMats=Array.from({length:4},(_,island)=>{
    vec3 inkBase=paintRGB(diffuseColor.rgb);
    float grain=texture2D(paperWash,place*.695).r-.5;
    float shelf=smoothstep(.28,.412,atollPos.y);
-   vec3 tone=sandTone;
+   vec3 tone=sandTone;vec4 edge=vec4(0.);
    if(${island}==0){
      float beach=length((xz+vec2(4.09,1.87))*vec2(.424,.567))-.31*ink;
      float coast=smoothstep(.68,.736,beach);
@@ -728,8 +755,7 @@ const landMats=Array.from({length:4},(_,island)=>{
      inkBase=mix(vec3(.19,.181,.298),stoneTone,.24);
    }
    if(${island}==3){
-     float divide=xz.x+10.67+.31*(xz.y-7.5)+.65*sin(xz.y*1.366)+1.1*(wet-.5)+.55*(ink-.6);
-     float east=smoothstep(-.063,.052,divide+1.48*(stoneTone.g-.39));
+     edge=border(xz);float east=1.-edge.x;
      tone=mix(stoneTone+vec3(.042,.056,.037),sandTone,east);
      inkBase=mix(vec3(.174,.205,.334),inkBase,east);
    }
@@ -737,9 +763,9 @@ const landMats=Array.from({length:4},(_,island)=>{
    // Two sizes of cell overlap, as they do in the drawing.
    float slab=0.;
    if(${island}==2)slab=1.;
-   if(${island}==3)slab=1.-smoothstep(-.063,.052,xz.x+10.67+.31*(xz.y-7.5)+.65*sin(xz.y*1.366)+1.1*(wet-.5)+.55*(ink-.6)+1.48*(stoneTone.g-.39));
+   if(${island}==3)slab=edge.x;
    // Settle the brushwork underneath so the cells read first.
-   if(${island}!=0)tone=mix(tone,mix(vec3(.872,.772,.668),vec3(.292,.405,.452),slab),mix(.5,.36,slab));
+   if(${island}!=0)tone=mix(tone,mix(vec3(.872,.772,.668),${island}==3?vec3(.335,.482,.54):vec3(.292,.405,.452),slab),mix(.5,${island}==3?.72:.36,slab));
    vec3 big=tissue(xz*vec2(1.25,1.42)+3.7,.62),small=tissue(xz*vec2(2.1,2.4)+11.,.36);
    vec3 cellSand=tone*mix(vec3(1.),vec3(1.045,1.035,1.03),big.x);
    cellSand*=1.-vec3(.05,.075,.09)*big.z-vec3(.075,.115,.14)*big.y;
@@ -748,6 +774,11 @@ const landMats=Array.from({length:4},(_,island)=>{
    cellSlate*=mix(vec3(1.),vec3(.9,.925,.95),small.x)*(1.-.12*small.z)*(1.-vec3(.2,.17,.13)*small.y);
    float strength=${island}==0?.55*(1.-smoothstep(.02,.09,tone.g-tone.r)):1.;
    tone=mix(tone,mix(cellSand,cellSlate,slab),strength);
+   if(${island}==3){
+    tone=mix(tone,mix(vec3(.765,.705,.64),vec3(.585,.63,.625),edge.x),.8*edge.y);
+    tone*=1.+.1*edge.w*edge.x*(1.-edge.y);
+    tone=mix(tone,edge.x>.5&&edge.y<.5?vec3(.255,.39,.45):vec3(.73,.58,.49),.75*edge.z);
+   }
    vec3 dry=mix(inkBase,tone,shelf*.984);
    dry*=1.+grain*.118;
    diffuseColor.rgb=srgbInk(dry);
@@ -940,6 +971,17 @@ function drift(){
   }
   orb(x,y+.62*k,z,.03*k,.045*k,.03*k,0xfbf6ee)
  }
+ // Grass shows through where the pines and the top station stand.
+ for(const [cu,ct,ru,rt] of [[-.68,.55,.36,.25],[.68,.22,.36,.16],[.62,.84,.36,.11]])for(const [k,c,up] of [[1,0xd9dbb8,.1],[.74,0xc0cb94,.112]]){
+  const P=[],I=[],m=32,rings=6
+  for(let r=0;r<=rings;r++)for(let j=0;j<m;j++){
+   const a=j*tau/m,e=k*r/rings*(1+.12*sin(a*3+cu*9)+.07*sin(a*5+ct*7)),[x,y,z]=pos(max(-.98,min(.98,cu+ru*e*cos(a))),ct+rt*e*sin(a))
+   P.push(x,y+up*(1-.35*(r/rings)**4),z);if(r){const o=r*m+j,o2=r*m+(j+1)%m;I.push(o-m,o2-m,o,o2-m,o2,o)}
+  }
+  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(P,3));geo.setIndex(I);geo.computeVertexNormals()
+  if(geo.attributes.normal.getY(m*3)<0){for(let i=0;i<I.length;i+=3)[I[i],I[i+1]]=[I[i+1],I[i]];geo.setIndex(I);geo.computeVertexNormals()}
+  obj(geo,c)
+ }
  for(const [u,t,n,du,dt] of [[-.74,.6,13,.42,.3],[-.62,.93,4,.3,.05],[.7,.2,8,.36,.2]])for(let j=0;j<n;j++){
   const [x,y,z]=pos(u+du*(h(j+n)-.5),t+dt*(((j*.618)%1)-.5));fir(x,y+.02,z,.8+.45*h(j*3+n))
  }
@@ -995,8 +1037,18 @@ cableway([-7.16,.86,6.21],[-5.39,1.66,4],.2)
 const towA=[-.98,.99,-1.4],towB=[1.72,1.94,-4.28],towAt=t=>[towA[0]+(towB[0]-towA[0])*t,towA[1]+(towB[1]-towA[1])*t-.07*sin(t*PI),towA[2]+(towB[2]-towA[2])*t]
 {
  const turn=Math.atan2(-(towB[2]-towA[2]),towB[0]-towA[0])
- box(towA[0],.56,towA[2],.5,.36,.3,0x6d6266).rotation.y=turn;box(towB[0],1.5,towB[2],.5,.5,.3,0x6d6266).rotation.y=turn
- station([towA[0],.92,towA[2]],turn,.92);station([towB[0],1.88,towB[2]],turn+PI,.92)
+ // Long, low shelters with rounded shoulders; the open side faces the slope.
+ const lodge=([x,y,z],snow)=>{
+  const q=new T.Shape(),w=.17,h=.36,r=.09;q.moveTo(-w,0);q.lineTo(w,0);q.lineTo(w,h-r);q.quadraticCurveTo(w,h,w-r,h);q.lineTo(-w+r,h);q.quadraticCurveTo(-w,h,-w,h-r);q.lineTo(-w,0)
+  const geo=new T.ExtrudeGeometry(q,{depth:.66,bevelEnabled:true,bevelSize:.02,bevelThickness:.03,bevelSegments:2,curveSegments:5});geo.translate(0,0,-.33);geo.rotateY(PI/2)
+  const g=group(x,y-.33,z);g.rotation.y=-.62
+  batch(g,()=>{
+   obj(geo,concrete);box(0,.375,0,.56,.02,.2,0x9a8e92)
+   box(.02,.17,.186,.5,.19,.014,0x352d32);box(.02,.08,.2,.54,.03,.05,0x9a8e92)
+  });pack(g)
+  orb(x,snow,z,.52,y-.3-snow,.36,0xf9f4ef).rotation.y=-.62
+ }
+ lodge(towA,.42);lodge(towB,1.3)
  tube(curve([0,.25,.5,.75,1].map(towAt),false),.02,steel)
  // T-bars ride up the line and vanish into the top station.
  for(let i=0;i<11;i++){
@@ -1273,9 +1325,7 @@ for(let [x,z] of [[6.43,-4.91],[7.14,-5.34],[7.93,-4.834],[9.64,-1.329],[11.71,-
 for(let j=0;j<130;j++){
  let a=R(0,tau),s=R(.07,.95),[x,,z]=rim(3,a,s)
  if(x>-10.26-.31*(z-7.5)||s>.89)continue
- const r=R(.115,.34)
- orb(x,.484,z,r,.017,r*.91,pick([0x456776,0x496a75,0x506e76,0x476a76]))
- orb(x,.498,z,r*.55,.011,r*.52,0x3d5c69)
+ rand();rand() // these cells are painted into the ground; the draw keeps later scenery in place
 }
 function germ(x,y,z,r,c,tip=0xffae45){
  obj(forms.Cell,c,x,y,z,r,r,r,gloss)
@@ -1285,14 +1335,14 @@ function germ(x,y,z,r,c,tip=0xffae45){
  orb(...p,r*.163,r*.156,r*.164,tip)
  }
 }
-for(let [x,z,r] of [[-14.11,7.36,.162],[-9.75,5.02,.188],[-13.77,6.16,.119],[-10.26,5.57,.116]])germ(x,.54+r,z,r,0xe66526)
-for(let [x,z,a,k] of [[-12.01,5.81,.623,.947],[-11.42,6.07,.96,.33],[-10.584,5.4,2.07,.44],[-9.11,5.49,1.04,.391],[-11.54,9.95,2.09,.388],[-11.21,10.704,-1.24,.374],[-11.61,10.52,-1.15,.32],[-11.81,9.37,.55,.208],[-11.29,9.57,1.96,.467],[-11.971,9.94,1.916,.31],[-10.76,11.13,.887,.293]]){
+for(let [x,z,r] of [[-14.11,7.36,.162],[-9.75,5.02,.188],[-13.77,6.16,.119],[-9.62,4.62,.116]])germ(x,.54+r,z,r,0xe66526)
+for(let [x,z,a,k] of [[-12.01,5.81,.623,.947],[-11.42,6.07,.96,.33],[-10.56,4.98,-1.12,.6],[-9.11,5.49,1.04,.391],[-11.54,9.95,2.09,.388],[-11.21,10.704,-1.24,.374],[-11.61,10.52,-1.15,.32],[-11.81,9.37,.55,.208],[-11.29,9.57,1.96,.467],[-11.971,9.94,1.916,.31],[-10.76,11.13,.887,.293]]){
  let g=group(x,.489+.291*k,z);g.rotation.y=a;g.scale.setScalar(k)
  for(let j=0;j<18;j++)rand() // keeps the scenery that follows in place
  batch(g,()=>{
  // Glossy bent rods: deep green flanks and a broken yellow-green highlight.
  const big=k>.9,pts=big?[[-.78,0,.02],[-.3,.05,.1],[.3,.05,.05],[1.12,0,-.2]]:[[-.82,0,-.12],[-.34,.03,.12],[.3,.03,.12],[.82,0,-.14]],path=curve(pts)
- const girth=u=>(big?.335*pow(sin(PI*pow(u,.74)),.8)+.035:.2)*pow(max(0,1-pow(abs(2*u-1),big?9:7)),.5)
+ const tailed=k===.6,girth=u=>(tailed?1.12-.62*max(0,(u-.6)/.4)**1.5:1)*(big?.335*pow(sin(PI*pow(u,.74)),.8)+.035:.2)*pow(max(0,1-pow(abs(2*u-1),big?9:7)),.5)
  const body=new T.TubeGeometry(path,30,1,14,false),q=body.attributes.position,v=V()
  for(let j=0;j<=30;j++){
   const u=j/30,c=path.getPointAt(u),r=girth(u)
@@ -1306,6 +1356,11 @@ for(let [x,z,a,k] of [[-12.01,5.81,.623,.947],[-11.42,6.07,.96,.33],[-10.584,5.4
   const s1=big?(.035+.2*r*(.35+.85*((j*.271)%1))):.07-.012*abs(j-2)
   const dab=orb(p.x,p.y+(big?1.005:.985)*r*cos(lean),p.z+(big?1.005:.985)*r*sin(lean),s1*(big?1.5:1.7),s1*(big?.4:.42),s1,big&&j%5===3?0x2f6a35:j%3?0xb9cf45:0xe9e36f,gloss);dab.rotation.x=lean
   if(big)dab.rotation.z=Math.atan2((girth(u+.03)-girth(u-.03))*cos(lean),.114)
+ }
+ // One microbe trails three soft tails.
+ if(tailed)for(const [x1,z1,x2,z2] of [[1.12,-.36,1.5,-.42],[1.25,-.16,1.85,-.1],[1.1,.06,1.55,.34]]){
+  tube(curve([[.68,-.02,-.08],[x1,-.05,z1],[x2,-.16,z2]],false),.068,0x5a9430,gloss,16);orb(x2,-.16,z2,.075,.068,.075,0x5a9430,gloss)
+  tube(curve([[x1,.02,z1],[(x1+x2)/2,-.03,(z1+z2)/2],[x2,-.1,z2]],false),.024,0xcfd951,gloss,10)
  }
  if(big)tube(curve([[-.68,0,.03],[-.95,-.06,.16],[-1.12,-.1,.5],[-1.42,-.14,.52],[-1.62,-.18,.74],[-1.5,-.18,.9]],false),.065,0x5f9a3a,gloss,30);if(big)orb(-1.5,-.18,.9,.075,.066,.075,0x5f9a3a,gloss)
  });pack(g);update.push(t=>g.rotation.z=.106*sin(2*t+x))
@@ -2061,9 +2116,20 @@ for(const [u,v,w,d,count] of [[743,761,63,83,131],[708,729,41,46,36],[1060,823,8
   obj(forms.Dune,pick([0xa5bd51,0x85ad42,0x598632]),x-.08,.478+k*.72,z+.021,k*.176,.042,k*.19,leafWash)
  }
 }
-for(let i=0;i<19;i++){
- const a=2.4*i,r=R(.112,.327)
- obj(forms.Dune,0x506e7a,1.88+.578*sin(a)*cos(i*1.58),.49,-.44+.51*cos(a),r,.021,r*.94)
+for(let i=0;i<19;i++)rand() // keeps the scenery that follows in place
+// A small colony of blue-grey cells rests on the lawn beside the pool.
+{
+ const g=group(0,.486,.12)
+ batch(g,()=>{
+  const cell=(x,z,r,ring,turn,lift)=>{
+   const squash=.8
+   obj(forms.Dune,0x44606f,x+.012,lift,z+.03,r*1.03,.02,r*squash*1.05,shadeWash).rotation.y=turn
+   obj(forms.Dune,ring?0x86908f:0x5f8294,x,lift+.008,z,r,.022,r*squash,shadeWash).rotation.y=turn
+   if(ring)obj(forms.Dune,0x5f8294,x,lift+.014,z,r*.8,.022,r*squash*.78,shadeWash).rotation.y=turn
+   orb(x,lift+.032,z,r*.42,.009,r*.3,0x46677a,shadeWash).rotation.y=turn
+  }
+  for(const c of [[2.08,-.9,.34,0,.2,0],[1.84,-.52,.33,0,.5,.004],[1.52,-.5,.27,0,.3,.008],[1.8,-1.24,.31,0,.4,.012],[1.36,-.68,.3,1,.5,.016],[1.79,-.86,.29,1,.6,.02]])cell(...c)
+ });pack(g)
 }
 // Tyres hang along the quay on either side of the pier.
 for(const a of [.36,.43,.5,.57,1.03,1.1,1.17,1.24]){
