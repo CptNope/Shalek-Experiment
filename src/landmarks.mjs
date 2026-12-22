@@ -3,7 +3,7 @@ import * as T from 'three'
 import data from './landmarks.json'
 
 const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
-function decode({lo,span,p,i,...extra}){
+export function decode({lo,span,p,i,...extra}){
  const q=new Uint16Array(bytes(p).buffer),v=new Float32Array(q.length)
  for(let k=0;k<v.length;k++)v[k]=lo[k%3]+q[k]/65535*span
  const geo=new T.BufferGeometry()
@@ -16,7 +16,7 @@ const sphere=decode(data.sphere),bead=new T.IcosahedronGeometry(1,1)
 bead.setAttribute('normal',bead.attributes.position.clone())
 
 function shadowed(mesh){mesh.castShadow=mesh.receiveShadow=true;return mesh}
-function instances(geo,mat,list,place){
+export function instances(geo,mat,list,place){
  const mesh=shadowed(new T.InstancedMesh(geo,mat,list.length)),o=new T.Object3D(),c=new T.Color()
  list.forEach((item,i)=>{
   o.rotation.set(0,0,0);c.set(place(o,item));o.updateMatrix()
@@ -25,6 +25,7 @@ function instances(geo,mat,list,place){
  return mesh
 }
 
+export const spheres={small:bead,large:sphere}
 export function cells(scene,{cellWash,hotWash,stromaWash,clay}){
  const core=clay.clone();core.color.set(0x141c58)
  scene.add(shadowed(new T.Mesh(decode(data.core),core)))

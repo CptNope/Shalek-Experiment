@@ -1,5 +1,6 @@
 import {makeTeam} from './team.mjs'
 import {cetacean, sealRoute, fishRoute, rayRoute, swimPose} from './marine-motion.mjs'
+import {campus,pads} from './buildings.mjs'
 import * as landmark from './landmarks.mjs'
 import * as T from 'three'
 import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
@@ -854,39 +855,8 @@ link([1.72,2.03,-4.28],[-.88,1.25,-1.5],1.06,.103)
 link([-5.91,1.29,-3.94],[-3.17,1.34,-3.55],1.24,.364)
 link([4.27,1.49,-3.54],[6.77,1.45,-2.98],1.33,.39)
 link([-7.16,1.35,6.21],[-5.39,1.44,4],1.27,.231)
-function building(x,z,w,d,h,rot=0,y=.5,accent=white){
- const k=abs(x)<4?.37:.575;if(!parent)poolAt(x,z,w*k,d*k,rot,.49,true)
- let g=group(x,y,z);g.rotation.y=rot;if(abs(x)<4)g.scale.set(.619,.597,.63)
- batch(g,()=>{
-  box(0,.04,0,w+.22,.11,d+.2,0xd7ccaa)
-  box(0,h/2,0,w,h,d,x< -7?0xd1c5c0:white)
-  for(let j=.433;j<h-.046;j+=.39)box(0,j,0,w+.064,.03,d+.065,0xbdbcae)
-  box(0,.088,0,w+.06,.064,d+.047,0xa69e8d)
-  for(let i=0;i<3;i++)box(0,.077+i*.043,d*.5+.192-i*.052,.412,.043,.121,0xd4caae)
-  if(x< -10&&z<0){
-    for(let a=0;a<6;a++)for(let b=0;b<4;b++)obj(forms.Canopy,0x659339,-w*.39+.141*a,h+.151,-.32+.19*b,.136,.121,.134,leafWash)
-  }
-  for(let j=0;j<3;j++)box(-w*.227,h+.226,(j-1)*.119,w*.24,.017,.081,0x647278)
-  for(let i=.29;i<h-.095;i+=.39)box(0,i,0,w+.022,.204,d+.02,glass,windows)
-  for(let i=0;i<=w+.01;i+=.26)box(i-w/2,h/2,0,.043,h,d+.05,white)
-  for(let i=0;i<=d;i+=.28)box(0,h/2,i-d/2,w+.048,h,.043,white)
-  box(0,h,0,w+.15,.11,d+.16,accent);box(0,h+.067,0,w-.1,.06,d-.1,0xa2b0ad)
-  box(-w*.23,h+.14,0,w*.33,.15,d*.65,white)
-  if(!(x< -10&&z<0))for(let i=0;i<3;i++)box(w*(.06+i*.124),h+.13,0,w*.111,.07,d*.65,0x546575).rotation.z=.18
-  box(0,.19,d/2,.28,.37,.1,iron);box(0,.408,d/2,.46,.049,.27,accent)
- })
- pack(g)
-}
-building(-2.42,2.12,1.36,.68,.91,.51,.5,0xd8c59b)
-building(-1.61,1.63,1.09,.65,.84,.46,.5,0xb2755d)
-building(-.78,1.01,1.07,.89,.71,-.55)
-building(.53,1.75,1.55,.96,1.29,.52,.5,0xd5e6df)
-building(1.02,1.21,.66,.66,1.46,-.55,.5,0xb46449)
-building(1.04,3.36,1.15,.79,.76,.32,.5,0x83a39a)
-building(1.83,3.21,.72,1.19,.98,-.56)
-building(-1.73,3.86,1.52,.61,.71,-.61,.5,0xe8d2ac)
-building(.02,4.32,1.04,.64,.94,.84)
-building(-2.59,3.39,.91,.98,.83,.17)
+for(const [x,z,w,d,rot] of pads)poolAt(x,z,w,d,rot,.49,true)
+campus(scene,{clay,windows,cellWash,dusk})
 function flag(x,z,s){
  cyl(x,.53+s*.5,z,.03,s,iron)
  // Cloth pinned along the pole, rippling harder toward the free edge.
@@ -990,7 +960,6 @@ for(let i=0;i<36;i++)box(3.44+i*.115,.405,4.54,.105,.17,.85,0xb88671)
 for(let i=0;i<11;i++)for(let s of [-1,1])cyl(3.44+i*.4,.27,4.54+.395*s,.053,.63,wood)
 for(let i=0;i<2;i++)box(5.8+i*1.24,.33,5.36,.31,.16,1.36,wood)
 })
-arrange(5.34,3.7,5.12,3.79,.68,.674,()=>{building(5.34,3.7,2.05,.84,.68,0,.45,0x2d7da4)})
 function plane(x,z,c){
  let g=group(x,.33,z);g.rotation.y=-.69;g.scale.setScalar(.535)
  batch(g,()=>{
@@ -1015,7 +984,10 @@ for(const [x,y,z,r] of tissue.germs)germ(x,y,z,r,0x3f8bff,0x9fd0ff)
 for(const [x,y,z,c] of tissue.riders)orb(x,y,z,.2,.2,.2,c?0xe0391f:0xf5791f,cellWash)
 seed=2382798027 // keeps the scenery that follows in place
 function crane(x,z){
- cyl(x,.71,z,.48,.52,wood);cyl(x,.99,z,.54,.11,white)
+ cyl(x,.72,z,.5,.5,0xcdbcb6);cyl(x,.475,z,.55,.05,0x6d5347);cyl(x,.985,z,.52,.04,0xe6dad5)
+ // Dark control-room window wrapping the front of the drum
+ obj(new T.CylinderGeometry(.508,.508,.3,14,1,true,.05,1.5),0x7a6965,x,.71,z);obj(new T.CylinderGeometry(.44,.44,.02,14,1,false,2.4,2.6),0x8a7873,x,1.005,z)
+ for(const y of [.55,.87])obj(new T.CylinderGeometry(.512,.512,.022,14,1,true,.02,1.56),0xf3e9e4,x,y,z)
  for(let i of [-1,1])for(let k of [-1,1])rod([x+.116*i,1,z+.116*k],[x+.116*i,3.19,z+.116*k],.032,red)
  for(let j=0;j<9;j++){
   let a=.12*(j%2?1:-1)
@@ -1037,7 +1009,9 @@ function crane(x,z){
  update.push(t=>{let d=.314+.256*(1+sin(t*.746));line.scale.y=d;sample.position.y=-d-.239;carriage.rotation.z=.065*sin(t*1.76)})
 }
 arrange(-12.52,-2.51,-12.47,-2.52,.739,.93,()=>crane(-12.52,-2.51),1.05)
-building(-10.66,-.699,.883,.772,.745,-.571,.493,0x6e6c76);building(-9.31,-1.14,.716,.624,.394,.752,.49,0xe0d5d7)
+const bubble=new T.SphereGeometry(1,20,14)
+// Loose tumour cells beside the culture dish
+for(const [x,z,r] of [[-9.36,-3.42,.2],[-8.74,-2.5,.17]])for(const [a,b,c,k] of [[0,0,0,1],[.8,-.25,.3,.72],[-.35,.1,.7,.66]])obj(bubble,0x2f55d8,x+r*a,.47+r*(.8+b),z+r*c,r*k,r*k,r*k,cellWash)
 function antibody(x,y,z,c,scale=1){
  let g=group(x,y,z);g.rotation.z=R(-.56,.56);g.rotation.y=R(-.46,.46);g.scale.setScalar(scale)
  batch(g,()=>{
@@ -1048,7 +1022,7 @@ function antibody(x,y,z,c,scale=1){
  }
  });pack(g)
 }
-for(let [x,z] of [[-11.73,-.632],[-11.971,-.37],[-11.592,-.458],[-11.9,-.773]])antibody(x,.5,z,0x36b4ce,.51)
+for(let j=0;j<8;j++)rand() // keeps the scenery that follows in place
 seed=1293479181
 // Basalt cone, rim and flowing lava
 function slope(a,t){
@@ -1103,7 +1077,6 @@ for(let i=0;i<12;i++){
  let s=glow(0,0,0,1,0xffb285,.21)
  update.push(t=>{let p=(i/12+t*.23)%1;s.position.set(10.715+2.6*p*p,6.346+3.4*p,-5.14-.45*p);s.scale.setScalar(.87+2.25*p);s.material.opacity=(.079+.22*light)*(1-p)})
 }
-building(13.823,-3.105,.713,.551,.439,.26,.49,0xce898a)
 for(let [x,z] of [[6.43,-4.91],[7.14,-5.34],[7.93,-4.834],[9.64,-1.329],[11.71,-3.03],[15.05,-4.394],[14.58,-4.082]]){
  obj(forms.Dune,0xcdb3a0,x,.483,z,.468,.077,.381,shadeWash)
  antibody(x,.55,z,0xcb86e2,.781)
@@ -1135,7 +1108,6 @@ for(let [x,z,a,k] of [[-12.01,5.81,.623,.947],[-11.42,6.07,.96,.33],[-10.584,5.4
  for(let j=0;j<3;j++)tube(curve([[-.61,0,0],[-.97,-.15,.08*j],[-1.16,0,.18*j],[-1.37,-.18,.26*j]]),.02,0x58b531)
  });pack(g);update.push(t=>g.rotation.z=.106*sin(2*t+x))
 }
-building(-8.43,8.16,1.514,.774,.621,-.615,.49,0xa7a5ac)
 for(const [u,v,n] of [[230,940,19],[364,918,16]]){
  for(let i=0;i<n;i++){
   const x=(u-960)/50+.145*(i%4)-.22+(i/n-.5)*.59,z=(v-655)/33+(i/n-.5)*-1.32
@@ -1151,21 +1123,6 @@ for(const [x,z,k] of [[-14.03,11.269,1],[-13.751,12.942,.722]]){
   const a=i*2.4
   germ(x+.326*k*sin(a),.49+k*(.224+.133*sin(1.83*i)**2),z+.299*k*cos(a),k*.081,i%2?0x844ea2:0xb974bf)
  }
-}
-arrange(0,0,-9.256,10.16,-.57,1,()=>{
- cyl(0,.551,0,.76,.122,0xb8aca8).scale.z=1.18
- cyl(0,.61,0,.72,.08,0xfff1da).scale.z=1.13
- for(let j=0;j<21;j++){
-  const a=2.4*j,d=.61*sqrt(j/21),x=d*sin(a),z=d*1.46*cos(a),r=.106+.058*sin(j)**2
-  const col=[0xc65682,0x8063ab,0xde7a5d,0x4485ce,0xe598b6][j%5]
-  obj(forms.Cell,col,x,.688,z,r,r,r,gloss)
-  for(let k=0;k<6;k++)orb(x+r*.848*cos(k*2.4),.757,z+r*.828*sin(k*2.4),r*.275,r*.258,r*.25,k%3?col:0xffdb88)
- }
-})
-for(let j=0;j<4;j++){
- const x=-7.58+(j%2)*.444,z=10.52+(j>>1)*.38
- box(x,.81,z,.268,.566,.044,0x1885aa).rotation.y=.613
- for(let i=0;i<4;i++)box(x+.069*cos(i*1.34),.63+.119*i,z+.062,.122,.051,.058,i%2?white:0x58e4e8).rotation.y=.613
 }
 
 // Path lights and small figures bring the campus down to human scale.
@@ -1579,19 +1536,6 @@ for(let [x,z] of [[-3.18,-.81],[-4.07,-.56],[-3.12,-1.93]]){
 box(-2.32,.522,-1.19,.91,.034,.55,0x739bb8)
 box(-2.32,.584,-1.19,.024,.122,.62,white)
 for(let d of [-1,1])box(-2.32,.548,-1.19+.244*d,.91,.016,.017,white)
-arrange(5.39,4.54,5.37,5.38,.684,.787,()=>{
-for(let i=0;i<6;i++){
- let x=4.96+i*.31
- cyl(x,.83,4.96,.027,.82,iron)
- if(i)box(x-.152,1.18,4.96,.31,.039,.048,iron)
-}
-})
-arrange(5.34,3.7,5.12,3.79,.68,.674,()=>{
-for(let i=0;i<8;i++){
- let x=4.85+i*.184
- obj(new T.CylinderGeometry(.46,.46,.18,10,1,false,0,PI),i%3?0x325777:0x6489a2,x,1.12,3.7).rotation.z=PI/2
-}
-})
 plane(3.94,6.88,0xff7c16);plane(7.06,3.64,0x91b52a)
 // Spotted tissue beds, coastal dunes and drifts of foliage
 for(let i=0;i<630;i++){
@@ -1614,13 +1558,7 @@ for(let [x,z] of [[-8.11,-2.45],[3.6,2.66],[-1.296,8.12],[-11.39,7.16],[-6.91,6.
  orb(x,.724,z,.114,.066,.087,0x8b568e)
  for(let d of [-1,1])for(let k of [-1,1])taper([x+.22*a*d,.63,z+.22*b*d],[x+.55*a*d+k*.13*b,.69,z+.55*b*d-k*.13*a],.065,.007,0xe8aac5)
 }
-for(let [x,z] of [[-6.77,8.766],[-7.99,9.647],[-9.66,-2.73],[12.864,-1.431]]){
- cyl(x,.546,z,.445,.09,0x536475);cyl(x,.63,z,.42,.122,0xf1ebda)
- for(let j=0;j<32;j++){
-  let a=R(0,tau),r=R(.03,.36)
-  orb(x+r*cos(a),.702+R(0,.082),z+r*sin(a),.069,.073,.071,pick([0xe96262,0x388ec6,0x46b78c,0xf0c152,0xefafdb]),gloss)
- }
-}
+for(let j=0;j<512;j++)rand()
 seed=2925317704
 // Switchback ladder ascending the volcano
 {
@@ -1834,11 +1772,6 @@ for(let j=0;j<6;j++)box(-4.48,.55+j*.097,-2.031-j*.07,.355,.062,.097,wood)
 for(let i=0;i<2;i++)rod([-4.48+(i-.5)*.351,.491,-1.988],[-4.48+(i-.5)*.351,1.149,-2.466],.027,0x663b22)
 })
 arrange(5.39,4.54,5.37,5.38,.684,.787,()=>{
-for(let i=0;i<2;i++){
- const x=4.97+1.59*i
- rod([x,.5,4.95],[x,1.54,4.95],.032,white)
- box(x,1.52,4.95,.116,.053,.102,0xebae65)
-}
 for(let k=0;k<4;k++){
  const g=group(5.03+k*.464,.386,4.982)
  batch(g,()=>{
@@ -1896,14 +1829,7 @@ function helix(x,z,s,c){
  });pack(g)
  update.push(t=>g.rotation.y=t*.42+x)
 }
-helix(13.708,-1.698,.869,0xd98bff);helix(-11.41,-2.53,.92,0x41bdda);helix(-7.23,10.734,.96,0x3c93c2)
-for(let [x,z] of [[-9.32,-1.09],[-7.94,8.59],[10.267,-2.518],[13.81,-3.157]]){
- box(x,.603,z,.59,.234,.387,0x767785);box(x,.737,z,.64,.038,.439,white)
- for(let j=0;j<8;j++){
-  const X=x-.22+(j%4)*.147,Z=z-.097+(j>3?.183:0)
-  cyl(X,.822,Z,.055,.133,0xb2dce0);cyl(X,.92,Z,.03,.09,0xd3ede3);cyl(X,.972,Z,.041,.035,j%2?0xd65340:0x408f93)
- }
-}
+helix(13.708,-1.698,.869,0xd98bff);helix(-11.41,-2.53,.92,0x41bdda);
 for(let [x,z,s] of [[-14.72,7.32,.611],[-9.83,5.31,.53]]){
  const g=group(x,1.11,z);g.scale.setScalar(s);g.rotation.y=.804
  let wings=[]
@@ -1963,19 +1889,10 @@ for(let i=0;i<19;i++){
  const a=2.4*i,r=R(.112,.327)
  obj(forms.Dune,0x506e7a,1.88+.578*sin(a)*cos(i*1.58),.49,-.44+.51*cos(a),r,.021,r*.94)
 }
-for(let x of [1.68,1.91,2.18]){
- const g=group(x,.5,3.36)
- batch(g,()=>{
- cyl(0,.304,0,.131,.614,0xbfc7c4)
- cyl(0,.617,0,.154,.05,white)
- cyl(0,.658,0,.102,.029,0x5e7479)
- });pack(g)
-}
-for(let i=0;i<5;i++){
- const p=V(4.2+i*.398,.606,4.72-.33*i)
- const hoop=obj(new T.TorusGeometry(.112,.039,7,19),0x36343a,...p)
- hoop.rotation.y=.69
- if(i)rod([p.x-.4,p.y+.11,p.z+.334],[p.x,p.y+.11,p.z],.026,wood)
+// Tyres hang along the quay on either side of the pier.
+for(const a of [.36,.43,.5,.57,1.03,1.1,1.17,1.24]){
+ const [x,,z]=rim(0,a,1.004),[x2,,z2]=rim(0,a+.02,1.004)
+ const tyre=obj(new T.TorusGeometry(.105,.045,8,18),0x4a3526,x,.3,z);tyre.rotation.y=-Math.atan2(z2-z,x2-x)
 }
 
 // Pier access, sunlit deck and the gangway from the terminal.
@@ -1985,9 +1902,18 @@ arrange(0,0,5.37,5.38,.684,.787,()=>{
   box(-.569,.411,z,.817,.149,.108,0xc09784)
   if(j%3===0)for(const d of [-1,1])cyl(-.569+d*.356,.368,z,.046,.808,wood)
  }
- for(const d of [-1,1])box(-.569+d*.356,.756,-1.18,.055,.06,1.59,0x5a4743)
- box(.365,1.426,.013,1.953,.115,.049,0x5089a5)
- for(const x of [-.58,1.31])for(let d of [-1,1])cyl(x,.953,d*.186,.024,.958,white)
+ // Handrails follow every open edge; white frames mark the three boarding points.
+ const rail=(a,b,n)=>{
+  rod([a[0],.8,a[1]],[b[0],.8,b[1]],.03,0x9b8a92)
+  for(let j=0;j<=n;j++){const t=j/n;cyl(a[0]+(b[0]-a[0])*t,.64,a[1]+(b[1]-a[1])*t,.024,.32,iron)}
+ }
+ rail([-1.94,.4],[2.12,.4],10);rail([-.15,-.4],[2.12,-.4],6);rail([-1.94,-.4],[-.98,-.4],3)
+ rail([-.98,-.4],[-.98,-1.98],4);rail([-.15,-.4],[-.15,-1.98],4)
+ const gate=(a,b)=>{
+  for(const [x,z] of [a,b])cyl(x,.97,z,.022,.98,white)
+  const o=box((a[0]+b[0])/2,1.33,(a[1]+b[1])/2,hypot(b[0]-a[0],b[1]-a[1]),.24,.026,0xfbf8f0);o.rotation.y=-Math.atan2(b[1]-a[1],b[0]-a[0])
+ }
+ gate([-1.72,-.36],[-1.72,.36]);gate([1.93,-.36],[1.93,.36]);gate([-.94,-.62],[-.19,-.62])
 })
 // Exposed cells, inlaid samples and distinctively shaped assay platforms.
 for(let j=0;j<56;j++){
@@ -2000,9 +1926,6 @@ for(let i=0;i<6;i++){
  const x=-10.98+.155*i
  box(x,.674,-2.908,.158,.084,.287,white)
  orb(x,.741,-2.908,.069,.05,.072,i%2?0x324794:0x909ded)
-}
-for(let j=0;j<4;j++){
- for(let i=0;i<4;i++)box(-9.29+(i-1.5)*.131,.98,-1.19+(j-1.5)*.105,.102,.026,.086,(j+i)%2?0x58accb:0xef8098)
 }
 
 seed=1213613972 // keeps the scenery that follows in place
