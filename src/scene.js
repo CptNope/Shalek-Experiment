@@ -474,6 +474,8 @@ function batch(g,fn){
 function obj(geo,c,x=0,y=0,z=0,w=1,h=1,d=1,m=clay){
  if(!parent&&(geo===forms.Cell||geo===forms.Canopy||geo===forms.Spindle||geo===forms.Basalt||geo===forms.Corpuscle)&&y-h<.72&&y>0&&w>.072)poolAt(x,z,w,d,0,.262)
  const mesh=new T.Mesh(geo,m);mesh.position.set(x,y,z);mesh.scale.set(w,h,d);mesh.userData.color=C(c)
+ // Keep a clearing so the curved towers and the wedge stay in view.
+ if(!parent&&(m===leafWash||c===0x6c4737||c===0xb5c954)&&(hypot(x-2.1,(z-3.75)*.85)<.82||hypot(x-.35,(z-4.75)*.9)<.6))return mesh
  if(parent)parent.add(mesh)
  else {if(!parts.has(geo))parts.set(geo,materials.map(()=>[]));parts.get(geo)[materials.indexOf(m)].push(mesh)}
  return mesh
@@ -555,7 +557,9 @@ traces.forEach((pts,id)=>{
   shores[id*shoreN+j]=Math.round((r+.009*sin(22*a+2*id)+.005*sin(38*a+id)-.34)*195)
  }
 })
-const profileTexture=new T.DataTexture(shores,shoreN,4,T.RedFormat)
+// The surf reaches past the widest shelves.
+const surf=shores.map((v,j)=>Math.floor(j/shoreN)===1?min(255,v+9*exp(-((((j%shoreN)*tau/shoreN-2.25)/.72)**2))):v)
+const profileTexture=new T.DataTexture(surf,shoreN,4,T.RedFormat)
 profileTexture.wrapS=T.RepeatWrapping;profileTexture.minFilter=profileTexture.magFilter=T.LinearFilter;profileTexture.needsUpdate=true
 function coast(a,id){
  if(id>=4)return 1+.065*sin(3*a+id)+.048*cos(5*a-id)+.033*sin(9*a+2*id)+.017*sin(16*a+id)
@@ -629,6 +633,24 @@ const landMats=Array.from({length:4},(_,island)=>{
     vec2 g=floor(p),uv=fract(p);uv=uv*uv*(3.-2.*uv);
     return mix(mix(randAt(g),randAt(g+vec2(1,0)),uv.x),mix(randAt(g+vec2(0,1)),randAt(g+1.),uv.x),uv.y);
   }
+  // Rounded tissue cells: x is the body, y its nucleus, z a shaded lower edge.
+  vec3 tissue(vec2 p,float fill){
+   vec2 id=floor(p);vec3 best=vec3(0.);float near=9.;
+   for(int i=-1;i<=1;i++)for(int j=-1;j<=1;j++){
+    vec2 g=id+vec2(i,j);float own=randAt(g+7.3);
+    if(own>fill)continue;
+    vec2 c=g+.5+.56*(vec2(randAt(g+1.7),randAt(g+4.1))-.5);
+    vec2 d=(p-c)*vec2(1.,1.13);
+    float wobble=1.+.07*sin(atan(d.y,d.x)*3.+own*40.),r=(.36+.2*randAt(g+9.2))*wobble,k=length(d)/r;
+    if(k<near){
+     near=k;float w=.045;
+     best.x=1.-smoothstep(1.-w,1.+w,k);
+     best.y=1.-smoothstep(.36-w,.36+w,length(d-vec2(.02,.0)*r)/r);
+     best.z=smoothstep(.76,.8,k)*(1.-smoothstep(.9,.94,k))*smoothstep(.15,.4,d.y/r-.35*d.x/r);
+    }
+   }
+   return best;
+  }
   `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
    vec2 xz=atollPos.xz;
    float ink=brush(xz*2.4)+.27*brush(xz*6.5);
@@ -667,6 +689,20 @@ const landMats=Array.from({length:4},(_,island)=>{
      inkBase=mix(vec3(.174,.205,.334),inkBase,east);
    }
    if(${island}==1||${island}==3)tone*=vec3(.994,.998,1.016);
+   // Two sizes of cell overlap, as they do in the drawing.
+   float slab=0.;
+   if(${island}==2)slab=1.;
+   if(${island}==3)slab=1.-smoothstep(-.063,.052,xz.x+10.67+.31*(xz.y-7.5)+.65*sin(xz.y*1.366)+1.1*(wet-.5)+.55*(ink-.6)+1.48*(stoneTone.g-.39));
+   // Settle the brushwork underneath so the cells read first.
+   if(${island}!=0)tone=mix(tone,mix(vec3(.872,.772,.668),vec3(.292,.405,.452),slab),mix(.5,.36,slab));
+   vec3 big=tissue(xz*vec2(1.25,1.42)+3.7,.62),small=tissue(xz*vec2(2.1,2.4)+11.,.36);
+   vec3 cellSand=tone*mix(vec3(1.),vec3(1.045,1.035,1.03),big.x);
+   cellSand*=1.-vec3(.05,.075,.09)*big.z-vec3(.075,.115,.14)*big.y;
+   cellSand*=mix(vec3(1.),vec3(1.03,1.02,1.01),small.x)-vec3(.04,.06,.07)*small.z-vec3(.06,.1,.125)*small.y;
+   vec3 cellSlate=tone*mix(vec3(1.),vec3(1.1,1.13,1.13),big.x)*(1.-.17*big.z)*(1.-vec3(.27,.23,.18)*big.y);
+   cellSlate*=mix(vec3(1.),vec3(.9,.925,.95),small.x)*(1.-.12*small.z)*(1.-vec3(.2,.17,.13)*small.y);
+   float strength=${island}==0?.55*(1.-smoothstep(.02,.09,tone.g-tone.r)):1.;
+   tone=mix(tone,mix(cellSand,cellSlate,slab),strength);
    vec3 dry=mix(inkBase,tone,shelf*.984);
    dry*=1.+grain*.118;
    diffuseColor.rgb=srgbInk(dry);
@@ -718,6 +754,39 @@ isles.forEach(([x,z,w,d],i)=>{
   obj(forms.Dune,i===2?pick([0x524962,0x433854]):pick([0xbf9376,0xd2a483,0xf1c8a6,0xcf9777]),px,.03,pz,r*1.18,r*R(.41,.878),r,i===2?rockWash:shadeWash).rotation.y=a
  }
 })
+
+// Rounded shelves step down to the water. Their tops share the ground's paint,
+// so only the scalloped edges show. The west shore of the cancer island is widest.
+const westShore=a=>exp(-(((a-2.25)/.72)**2))
+{
+ const shelf=[[0,0],[.88,0],[.95,-.1],[.985,-.3],[1,-.62],[.97,-1]]
+ const tones=[[0xdcb795,0xc99b7c,0xb08066],[0xe3c2a5,0xcfa288,0xb38770],[0x55536c,0x43415c,0x322f4b],[0xe0bd9f,0xcb9d82,0xaf826b]].map(t=>t.map(C))
+ const spin=[0,0,0,0].map((_,id)=>j=>{const v=sin(j*127.1+id*311.7)*43758.5453;return v-Math.floor(v)})
+ for(let id=0;id<4;id++){
+  const pos=[],col=[],ix=[],[cx,cz,w,d]=isles[id],h=spin[id]
+  const pad=(a,r,out,top,drop,color,k)=>{
+   const [x,,z]=rim(id,a,1),R0=hypot(x-cx,z-cz),s=1-(r-out)/R0,X=cx+(x-cx)*s,Z=cz+(z-cz)*s,n=22,o=pos.length/3
+   shelf.forEach(([q,y],ring)=>{
+    for(let j=0;j<n;j++){
+     const b=j*tau/n,e=q*r*(1+.06*sin(b*3+k)+.035*sin(b*5+k*2))
+     pos.push(X+e*cos(b),top+y*drop,Z+e*sin(b)*.9)
+     C(0xffffff).copy(color).multiplyScalar(1-.3*max(0,-y-.2)).toArray(col,col.length)
+     if(ring){const i=o+ring*n+j,i2=o+ring*n+(j+1)%n;ix.push(i-n,i2-n,i,i2-n,i2,i)}
+    }
+   })
+  }
+  const count=[58,54,46,54][id]
+  for(let tier=2;tier>=0;tier--)for(let j=0;j<count;j++){
+   const k=j+tier*200,a=(j+.5*(tier%2)+.7*(h(k)-.5))/count*tau,west=id===1?westShore(a):0
+   if(h(k+900)>[.94,.8,.62][tier]+west)continue
+   pad(a,.2+.24*h(k+300)+.12*west,[-.1,.0,.05][tier]+.05*h(k+600)+[.06,.17,.27][tier]*west,[.474,.31,.16][tier]+.03*h(k+500),[.3,.3,.3][tier],tones[id][tier],k)
+  }
+  const geo=new T.BufferGeometry()
+  geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(col,3))
+  geo.setIndex(ix);geo.computeVertexNormals()
+  const mesh=new T.Mesh(geo,landMats[id]);mesh.receiveShadow=mesh.castShadow=true;scene.add(mesh)
+ }
+}
 
 // Red circulation routes and moving cells
 const routes=[]
@@ -857,29 +926,19 @@ link([4.27,1.49,-3.54],[6.77,1.45,-2.98],1.33,.39)
 link([-7.16,1.35,6.21],[-5.39,1.44,4],1.27,.231)
 for(const [x,z,w,d,rot] of pads)poolAt(x,z,w,d,rot,.49,true)
 campus(scene,{clay,windows,cellWash,dusk})
-function flag(x,z,s){
- cyl(x,.53+s*.5,z,.03,s,iron)
- // Cloth pinned along the pole, rippling harder toward the free edge.
- const cn=document.createElement('canvas');cn.width=256;cn.height=160
- const c=cn.getContext('2d');c.fillStyle='#14438a';c.fillRect(0,0,256,160)
- const nodes=[[82,68],[122,31],[173,56],[146,126],[102,110],[125,70]]
- c.strokeStyle=c.fillStyle='#f4efe3';c.lineWidth=5;c.beginPath()
- nodes.forEach(([a,b],i)=>i?c.lineTo(a,b):c.moveTo(a,b));c.closePath();c.stroke()
- for(const [a,b] of nodes){c.beginPath();c.arc(a,b,9,0,tau);c.fill()}
- const map=new T.CanvasTexture(cn);map.colorSpace=T.SRGBColorSpace
- const geo=new T.PlaneGeometry(.42*s,.26*s,14,4);geo.translate(.21*s,0,0)
- const cloth=new T.Mesh(geo,new T.MeshStandardMaterial({map,side:T.DoubleSide,roughness:1}))
- cloth.position.set(x,.5+s*.87,z);cloth.castShadow=true;scene.add(cloth)
- const rest=geo.attributes.position.clone(),p=geo.attributes.position
- update.push(t=>{
-  for(let k=0;k<p.count;k++){
-   const u=rest.getX(k)/(.42*s),v=rest.getY(k)
-   p.setXYZ(k,rest.getX(k)*(1-.05*u),v+s*u*(.012*sin(t*3.1-u*5)-.018*u),s*.062*u*sin(t*4.7-u*7.5+v*3))
-  }
-  p.needsUpdate=true;geo.computeVertexNormals()
- })
+// The lab's own mark on a square sign that turns to stay readable.
+{
+ const x=-.78,z=3.18
+ cyl(x,.77,z,.024,.56,iron);obj(cone,0xdfe6f2,x,.525,z,.05,.07,.05)
+ const cn=document.createElement('canvas');cn.width=cn.height=256
+ const c=cn.getContext('2d');c.fillStyle='#1d2c9c';c.fillRect(0,0,256,256)
+ const map=new T.CanvasTexture(cn);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
+ const mark=new Image();mark.onload=()=>{c.drawImage(mark,238,0,357,403,32,20,192,216);map.needsUpdate=true;dirty=true};mark.src=document.querySelector('#logo img').src
+ const face=new T.MeshStandardMaterial({map,roughness:1}),edge=new T.MeshStandardMaterial({color:0x14206f,roughness:1})
+ const sign=new T.Mesh(new T.BoxGeometry(.5,.5,.045),[edge,edge,edge,edge,face,face])
+ sign.position.set(x,1.25,z+.02);sign.castShadow=true;scene.add(sign)
+ update.push(t=>{sign.rotation.set(-.62*pitch,yaw,.012*sin(t*1.3),'YXZ')})
 }
-flag(-.78,3.18,1.22)
 arrange(-4.01,-1.87,-4.49,-1.88,0,.567,()=>{
 for(let [x,z] of [[-4.49,-1.95],[-3.74,-2.72],[-3.49,-1.45],[-4.52,-1.02]]){
  cyl(x,.78,z,.029,.62,wood);cyl(x,.69,z,.233,.08,wood)
@@ -1542,7 +1601,9 @@ for(let i=0;i<630;i++){
  const id=pick([0,0,0,1,2,3]),[x,,z]=rim(id,R(0,tau),R(.17,.787)),r=R(.06,.35)
  if(id===3&&x< -10.03-.36*(z-7.5))continue
  const c=pick([[0x99b558,0xd9c994,0xb2c473],[0xe0b496,0xcf9e86,0xffd9b9],[0x55576a,0x35475e,0x536377],[0xf7d4a5,0xe2ad92,0xddaa8e]][id])
- obj(forms.Dune,c,x,.479,z,r,.015,r*R(.53,1.16),id===2?rockWash:shadeWash)
+ const squash=R(.53,1.16)
+ // Sand and slate carry their own painted cells; only the meadow keeps loose dabs.
+ if(id===0&&c!==0xd9c994)obj(forms.Dune,c,x,.479,z,r,.015,r*squash,shadeWash)
 }
 for(let j=0;j<520;j++){
  let [x,,z]=rim(0,R(0,tau),R(.58,.85))
