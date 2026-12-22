@@ -2043,7 +2043,7 @@ finish()
 scene.traverse(o=>{
  if(o.isMesh&&o.material.isMeshStandardMaterial&&!landMats.includes(o.material))bindSurface(o.material)
 })
-const team=makeTeam(scene)
+const team=makeTeam(scene,dryPaint)
 for(const member of team.all)if(member.id!==37)poolAt(member.x,member.z,.111,.079,member.facing,.57)
 footprintTexture.needsUpdate=true
 // Two-pass real-time rendering. Use the current orthographic depth buffer
@@ -2203,9 +2203,23 @@ function sound(){
  })
 }sound()
 // The portrait camera uses the same joints and animation clock as the island.
-let selectedPerson=null,spin=0,tilt=.135,pressAt=null
+let selectedPerson=null,spin=0,tilt=.135,pressAt=null,portraitZoom=0,portraitTarget=0
+function setPortraitZoom(value){
+ portraitTarget=max(0,min(1,value))
+ const close=portraitTarget>=.5
+ const button=$('faceZoom')
+ button.title=button.ariaLabel=close?'Show full figure':'Show close-up'
+ button.innerHTML=icon('M21 21l-5.5-5.5M18 10a8 8 0 1 1-16 0 8 8 0 0 1 16 0M6.5 10h7'+(close?'':'M10 6.5v7'))
+ button.setAttribute('aria-pressed',String(close))
+ if(paused)portraitZoom=portraitTarget
+ dirty=true
+}
+$('faceZoom').onclick=()=>setPortraitZoom(portraitTarget<.5?1:0)
 function portraitOf(actor){
- selectedPerson=actor;spin=-.21;tilt=.135;dirty=true;showMenu(false)
+ if(!selectedPerson){
+  spin=-.21;tilt=.135;portraitZoom=0;setPortraitZoom(0)
+ }
+ selectedPerson=actor;dirty=true;showMenu(false)
  const group=team.groups[actor.zone]
  $('profiles').hidden=false
  document.body.classList.add('inStudio')
@@ -2263,6 +2277,12 @@ canvas.onpointermove=e=>{
  if(!a){canvas.style.cursor=hitTest(e.clientX,e.clientY)?'pointer':'grab';return}
  if(pressAt&&hypot(pressAt.x-e.clientX,pressAt.y-e.clientY)>6)pressAt=null
  if(selectedPerson){
+  if(touches.size===2){
+   touches.set(e.pointerId,e)
+   const next=gap()
+   if(next&&dist)setPortraitZoom(portraitTarget+Math.log(next/dist)*1.9)
+   dist=next;return
+  }
   spin-=(e.clientX-a.clientX)*.012;tilt=max(.02,min(.79,tilt+.005*(e.clientY-a.clientY)))
   touches.set(e.pointerId,e);dirty=true;return
  }
@@ -2275,11 +2295,13 @@ canvas.onpointermove=e=>{
 }
 canvas.oncontextmenu=e=>e.preventDefault()
 canvas.onpointerup=canvas.onpointercancel=canvas.onlostpointercapture=e=>touches.delete(e.pointerId)
-canvas.onwheel=e=>{e.preventDefault();if(selectedPerson)return;changeZoom(exp(-max(-180,min(180,e.deltaY))*.0015))}
+canvas.onwheel=e=>{e.preventDefault();if(selectedPerson){setPortraitZoom(portraitTarget-e.deltaY*.003);return}changeZoom(exp(-max(-180,min(180,e.deltaY))*.0015))}
 onkeydown=e=>{
  if(e.ctrlKey||e.metaKey||e.altKey)return
  if(selectedPerson){
   if(e.key==='Escape')closePortrait()
+  if(e.key==='+'||e.key==='=')setPortraitZoom(1)
+  if(e.key==='-')setPortraitZoom(0)
   if(e.key==='ArrowRight')browse(1)
   if(e.key==='ArrowLeft')browse(-1)
   if(e.key===' '){e.preventDefault();$('posePlay').click()}
@@ -2369,10 +2391,13 @@ function frame(now){
  if(contextLost)return;const dt=max(0,min((now-last)*.001,.09));last=now
  if(!paused)time+=dt
  if(selectedPerson){
-  if(paused&&!dirty)return
+  if(paused&&!dirty&&abs(portraitZoom-portraitTarget)<.001)return
   dirty=false
   team.draw(time,selectedPerson)
-  const width=team.poseCamera(selectedPerson,W,H,spin,tilt)
+  portraitZoom=paused?portraitTarget:portraitZoom+(portraitTarget-portraitZoom)*(1-exp(-dt*11))
+  const width=team.poseCamera(selectedPerson,W,H,spin,tilt,portraitZoom)
+  gfx.shadowMap.needsUpdate=true
+  $('profiles').style.setProperty('--crop',Math.min(1,portraitZoom*2.5).toFixed(3))
   renderPlate(width,team.studio,team.camera)
   return
  }

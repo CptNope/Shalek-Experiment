@@ -51,3 +51,31 @@ test('the running loop stays clear of the other people on the beach', () => {
     }
   }
 })
+
+test('the close-up camera keeps the moving head in view across screen sizes', () => {
+  for (const actor of team.all) {
+    for (const [w, h] of [[375,812], [1280,720], [844,390]]) {
+      for (const t of [0, 1.2, 2.3]) {
+        actor.animate(t, true)
+        const full = team.poseCamera(actor, w, h, t, .15)
+        const close = team.poseCamera(actor, w, h, t, .15, 1)
+        assert.ok(close < full)
+        team.camera.updateMatrixWorld()
+        const head = actor.head.position.clone().setFromMatrixPosition(actor.head.matrixWorld)
+        head.project(team.camera)
+        assert.ok(Math.abs(head.x) < .1 && Math.abs(head.y) < .5, actor.name)
+      }
+    }
+  }
+})
+
+test('all character meshes have finite positions and normals at both resolutions', () => {
+  for (const world of [scene, team.studio]) {
+    for (const mesh of world.children.filter(m => m.isInstancedMesh)) {
+      const { position, normal } = mesh.geometry.attributes
+      assert.equal(position.count, normal.count)
+      assert.ok(position.array.every(Number.isFinite))
+      assert.ok(normal.array.every(Number.isFinite))
+    }
+  }
+})

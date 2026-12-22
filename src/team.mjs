@@ -1,3 +1,4 @@
+import { shapeNames, figureGeometry } from './figure-forms.mjs'
 import * as T from 'three'
 import placements from './placements.json' with { type: 'json' }
 
@@ -43,6 +44,19 @@ const wardrobe = [
  ['Evelyn Yuzhou Tong',1,'191822','long','d65786','695460','hood board muffs boots','bread'],
  ['Tyler Dao',2,'191921','crop','fcfaf3','72a1c1','specs pendant shorts','run']
 ]
+// Portrait proportions traced by eye. Alternate poses use the same face.
+const likeness=[
+ // head width, height, eye spacing, smile width, shoulder width, part direction
+ [95,102,91,89,99,-1],[99,101,94,114,95,1],[94,105,100,115,108,-1],[99,101,98,119,108,1],
+ [94,108,95,119,97,1],[94,97,101,94,106,-1],[96,103,94,104,97,-1],[102,97,99,119,99,1],
+ [98,100,100,117,98,1],[94,105,97,86,92,-1],[101,98,100,93,109,-1],[100,100,100,112,100,1],
+ [94,104,96,102,103,-1],[97,100,103,118,108,1],[94,105,102,118,94,1],[93,105,92,95,97,1],
+ [96,101,101,82,95,1],[100,98,101,96,104,-1],[96,102,99,107,95,1],[92,105,101,97,92,-1],
+ [97,101,99,111,94,1],[95,103,98,119,97,-1],[97,101,94,113,89,1],[93,104,99,109,92,-1],
+ [95,105,100,112,109,1],[91,107,103,115,96,1],[101,96,98,115,108,1],[92,104,100,86,94,-1],
+ [92,106,101,94,93,1],[99,102,98,118,93,1],[94,102,99,91,96,1],[98,99,98,119,101,1],
+ [94,103,100,117,94,-1],[96,104,99,103,98,1],[95,105,96,112,104,-1]
+]
 const skin=['ffe0cc','ffcba8','efac83','c6845d','945139','70391e']
 const {PI,sin,cos}=Math
 const ink='242235',snow='fffaf1',red='bb293b',brass='ffc058'
@@ -58,7 +72,10 @@ const node=(parent,x=0,y=0,z=0)=>{
 }
 function makePerson([id,x,z,y,facing],zone,slot){
  const [name,t,hair,cut,shirt,pants,details,pose]=wardrobe[id]
- const has=k=>details.split(' ').includes(k)
+ const features=new Set(details.split(' '))
+ const has=k=>features.has(k)
+ const identity=({35:17,36:23,37:31})[id]??id
+ const [width,length,spacing,smileWidth,shoulders,partSide]=likeness[identity]
  const face=skin[t], shadow=tint(face,.7), locks=tint(hair,1.56)
  const jacket=has('jacket')||has('plaid'), inner=has('plaid')||id===22?ink:snow
  const height=.258+.012*sin(id*5.13)
@@ -77,9 +94,13 @@ function makePerson([id,x,z,y,facing],zone,slot){
   const m=new T.Matrix4().compose(a.lerp(b,.5),new T.Quaternion().setFromUnitVectors(up,dir.clone().normalize()),vec(r,dir.length(),r))
   pieces.push({g,kind:'tube',c:color(c),m,fine})
  }
+ const petSide=has('dogs')||has('dog')||has('shiba')||has('cat')||has('hound')||has('collie')||has('shoulderCat')||pose==='cradle'?-1:0
+ const glanceAt=t=>Math.pow(.5+.5*cos(t*.944+slot*.74),5)
  const hip=node(root,0,.777,0),chest=node(hip),head=node(chest,0,.805,0)
  const nod=node(head,0,-.026,0)
- const legs=[],arms=[],eyes=[]
+ head.scale.set(width*.00932,length*.00926,.943)
+ const legs=[],arms=[],eyes=[],brows=[]
+ const form=(g,kind,c,w=1,h=1,d=1)=>part(g,kind,c,0,0,0,w,h,d)
  const run=pose==='run',crouch=pose==='crouch',board=has('board')
  // Arc-length sampling keeps the runner's cadence constant through the bends.
  const circuit=run?new T.EllipseCurve(-2.8,-.09,.57,.18,0,PI*2,false,-1):null
@@ -89,17 +110,23 @@ function makePerson([id,x,z,y,facing],zone,slot){
   const thigh=node(hip,.089*side,0,0),knee=node(thigh,0,-.343,0),foot=node(knee,0,-.34,0)
   legs.push({thigh,knee,foot,side})
   const lower=short?face:pants
-  line(thigh,pants,[0,0,0],[0,short?-.282:-.328,0],.085)
-  oval(thigh,pants,0,-.049,0,.088,.137,.09)
-  if(short)line(thigh,face,[0,-.27,0],[0,-.348,0],.056)
-  oval(knee,lower,0,0,0,short?.063:.073,.083,short?.064:.073)
-  line(knee,lower,[0,0,0],[0,-.323,0],short?.053:.071)
-  oval(knee,lower,0,-.134,-.008,short?.057:.072,.17,short?.06:.079)
+  form(thigh,short?'shorts':'thigh',pants)
+  if(short)line(thigh,face,[0,-.265,0],[0,-.348,0],.054)
+  oval(knee,lower,0,0,0,short?.059:.073,.064,short?.06:.074)
+  form(knee,short?'calf':'trouser',lower)
+  if(!short){
+   line(knee,tint(pants,.83),[0,-.292,0],[0,-.308,0],.073,true)
+   line(thigh,tint(pants,1.28),[side*.084,-.083,.036],[side*.072,-.241,.036],.004,true)
+  }else line(thigh,tint(pants,1.21),[0,-.26,0],[0,-.268,0],.092,true)
   if(has('track'))for(let q of [thigh,knee])line(q,snow,[side*(q===thigh?.086:.072),0,0],[side*(q===thigh?.086:.072),-.32,0],.006,true)
   if(short||boot)line(knee,boot?ink:snow,[0,-.219,0],[0,-.34,0],.06)
-  oval(foot,shoe,0,-.027,.035,.076,.065,.131)
-  oval(foot,boot?'393744':'ebe2d6',0,-.072,.036,.078,.025,.136)
-  for(let j=0;j<3;j++)box(foot,boot?'8b805f':shoe===ink?snow:'abb5ca',0,.037-j*.009,.045+j*.023,.083,.009,.01,.3)
+  form(foot,'shoe',shoe)
+  form(foot,'sole',boot?'393744':'ebe2d6')
+  if(boot)line(knee,'3e3b4b',[0,-.22,0],[0,-.244,0],.071)
+  for(let j=0;j<3;j++){
+   const y=.046-j*.013,z=.052+j*.023
+   for(let d of [-1,1])line(foot,boot?'ac9c7a':shoe===ink?snow:'92a4b4',[-.04,y+d*.006,z-d*.009],[.04,y-d*.006,z+d*.009],.005,true)
+  }
  }
  if(board){
   oval(root,'212434',0,.006,0,.548,.032,.155)
@@ -111,21 +138,36 @@ function makePerson([id,x,z,y,facing],zone,slot){
  oval(hip,pants,0,.005,0,.18,.114,.119)
  if(has('skirt'))part(hip,'skirt',pants,0,-.267,0,.24,.644,.165)
  // Torso, shirt panels and folded collars.
- oval(chest,shirt,0,.295,0,.195,.285,.136)
- part(chest,'body',shirt,0,.247,0,.195,.435,.136)
- oval(chest,shirt,0,.072,0,.193,.05,.135)
- line(chest,shadow,[0,.458,0],[0,.616,0],.087)
- oval(chest,has('hood')?tint(shirt,.6):shadow,0,.515,.054,.085,.047,.059)
+ const fit=shoulders*.01
+ form(chest,'shirt',shirt,fit,1,1)
+ line(chest,shadow,[0,.458,0],[0,.616,0],.081)
+ oval(chest,has('hood')?tint(shirt,.6):shadow,0,.515,.054,.079,.047,.059)
+ if(!jacket&&!has('hood')){
+  oval(chest,tint(shirt,.69),0,.514,.053,.101,.039,.069)
+  oval(chest,face,0,.532,.05,.079,.039,.069)
+ }
+ if(has('collar'))for(let d of [-1,1]){
+  box(chest,tint(shirt,1.28),.058*d,.477,.113,.068,.095,.018,.36,0,d*.51)
+  for(let j=0;j<3;j++)detail(chest,tint(shirt,.62),0,.342+j*.046,.14,.007,.007,.007)
+ }
+ for(let d of [-1,1]){
+  line(chest,tint(shirt,.86),[d*.165*fit,.121,.069],[d*.106*fit,.083,.113],.005,true)
+  line(chest,tint(shirt,1.17),[d*.151*fit,.151,.075],[d*.113*fit,.116,.112],.004,true)
+ }
  if(jacket){
-  box(chest,inner,0,.267,.136,.17,.421,.026)
+  box(chest,inner,0,.264,.132,.171,.428,.029)
+  oval(chest,inner,0,.453,.107,.089,.057,.041)
+  for(let d of [-1,1])line(chest,tint(inner,.69),[0,.432,.152],[.063*d,.484,.137],.005,true)
   for(let d of [-1,1]){
    oval(chest,shirt,.132*d,.278,.093,.066,.258,.057,0,0,-d*.045)
    box(chest,tint(shirt,1.34),d*.092,.424,.145,.036,.193,.026,0,0,-d*.31)
+   if(id===32||id===14)box(chest,tint(shirt,1.26),.139*d,.383,.139,.067,.187,.025,.13,0,-d*.44)
+   if(has('plaid'))for(let j=0;j<5;j++)box(chest,'24334b',d*.137,.118+j*.073,.151,.094,.009,.005)
    if(has('plaid')||has('pinstripe'))for(let i=0;i<4;i++)box(chest,tint(shirt,.59),d*(.086+i*.023),.274,.148,.006,.418,.006)
   }
   for(let j=0;j<4;j++)detail(chest,'dacabb',.095,.125+j*.073,.157,.008,.008,.008)
  }
- if(has('stripes')||has('plaid'))for(let i=0;i<6;i++)oval(chest,has('plaid')?'273345':'d1eeff',0,.083+i*.072,0,.204,.012,.142)
+ if(has('stripes'))for(let i=0;i<6;i++)oval(chest,'d1eeff',0,.083+i*.072,0,.193,.012,.142)
  if(has('hood')){
   oval(chest,shirt,0,.494,-.101,.239,.114,.121)
   for(let d of [-1,1])line(chest,'ead6be',[d*.032,.49,.09],[d*.044,.317,.163],.006,true)
@@ -150,44 +192,68 @@ function makePerson([id,x,z,y,facing],zone,slot){
   line(chest,'976737',[-.205,.22,.094],[-.17,.519,.02],.014)
  }
  // Rounded cheeks, separate eyelids and layered, sculpted hair.
- oval(head,face,0,0,0,.239,.26,.216)
- oval(head,face,0,-.093,.028,.213,.164,.192)
+ form(head,'face',face)
+ const frameColor=[15,18,31,33].includes(identity)?'835938':'302637'
  for(let d of [-1,1]){
-  oval(head,face,d*.225,-.044,0,.047,.065,.041)
-  detail(head,shadow,d*.244,-.047,.028,.019,.03,.014)
+  oval(head,face,d*.225,-.044,0,.043,.064,.041)
+  detail(head,shadow,d*.239,-.047,.03,.018,.032,.014)
   if(has('hoops'))ring(head,brass,d*.245,-.121,.028,.031,.055)
-  const eye=node(nod,d*.089,-.011,.206)
+  const eye=node(nod,d*.089*spacing*.01,-.011,.201)
   eyes.push(eye)
-  oval(eye,ink,0,0,0,.023,.036,.015)
-  detail(eye,snow,-.006,.013,.013,.008,.009,.005)
-  detail(nod,hair,d*.089,.052,.206,.052,.012,.009,0,d*.37,-d*.115)
-  detail(nod,tint(face,.82),d*.142,-.08,.17,.036,.014,.011,0,d*.61)
+  eye.rotation.y=d*.36
+  const gaze=node(eye)
+  oval(eye,'fff5df',0,0,-.002,.035,.029,.011)
+  oval(gaze,ink,0,0,.006,.023,.028,.011)
+  detail(gaze,'754332',0,-.008,.011,.018,.016,.007)
+  detail(gaze,ink,0,.003,.015,.015,.018,.006)
+  detail(gaze,snow,-.007,.012,.02,.008,.008,.004)
+  detail(gaze,'fff2bd',.009,-.009,.018,.003,.003,.003)
+  const brow=node(nod,d*.089,.054,.201)
+  brows.push(brow)
+  brow.rotation.y=d*.36
+  detail(brow,hair,0,0,0,.049,has('beard')?.013:.01,.009,0,0,-d*.12)
+  detail(brow,hair,d*.039,-.008,0,.018,.006,.007,0,0,-d*.41)
   if(has('specs')){
-   ring(nod,'35283a',.09*d,-.007,.239,.076,.06)
-   line(nod,ink,[.166*d,0,.239],[.237*d,0,.025],.009)
+   const square=[0,1,4,7,15,33].includes(identity)
+   part(nod,square?'frames':'ring',frameColor,.09*d,-.009,.235,.076,square?.052:.065,.061)
+   line(nod,frameColor,[.165*d,0,.233],[.237*d,0,.025],.007)
+   detail(nod,'c7b59e',d*.158,.011,.243,.005,.005,.004)
   }
  }
- if(has('specs'))line(nod,ink,[-.018,0,.24],[.018,0,.24],.008)
- oval(nod,face,0,-.058,.216,.025,.025,.027)
+ if(has('specs'))line(nod,frameColor,[-.018,0,.24],[.018,0,.24],.008)
+ oval(nod,face,0,-.054,.217,.021,.029,.026)
+ detail(nod,shadow,.004,-.077,.225,.014,.006,.007)
  if(has('beard')){
   oval(head,hair,0,-.179,.061,.18,.096,.139)
   for(let d of [-1,1])oval(head,hair,.162*d,-.116,.087,.052,.116,.06,.12,0,-d*.47)
  }
  if(has('moustache')||has('beard'))for(let d of [-1,1])oval(nod,hair,d*.034,-.095,.214,.046,.016,.015,0,0,-d*.203)
- for(let j=-3;j<3;j++){
-  const smile=k=>[k*.015,-.128+.0018*k*k,.215-.00045*k*k]
-  line(nod,has('beard')?'ffd6ad':'843e40',smile(j),smile(j+1),.006,true)
+ const mouth=node(nod,0,-.127,0)
+ const grin=smileWidth>=109
+ mouth.scale.x=smileWidth/100
+ const lip=k=>[k*.013,.00126*k*k,.207-.00059*k*k]
+ if(!grin)for(let j=-4;j<4;j++)line(mouth,'773238',lip(j),lip(j+1),.006,true)
+ if(grin){
+  for(let j=-4;j<4;j++){
+   const smile=k=>[k*.012,.0012*k*k,.207-.00049*k*k]
+   const radius=.005+.0085*(1-((j+.5)/4)**2)
+   line(mouth,'833137',smile(j),smile(j+1),radius,true)
+   if(j>-4&&j<3){
+    const teeth=k=>[k*.012,.003+.00091*k*k,.218-.00068*k*k]
+    line(mouth,'fff8eb',teeth(j),teeth(j+1),.005,true)
+   }
+  }
  }
- oval(head,hair,0,.109,-.034,.259,.207,.244)
+ oval(head,hair,0,.138,-.048,.26,.182,.245)
  oval(head,hair,0,.013,-.115,.25,.218,.147)
  const long=['long','bob','layer','fringe','wavesLong','curls'].includes(cut)
  if(long){
-  const length=cut==='bob'?.295:cut==='curls'?.295:.455
+  const length=cut==='bob'?(id===14?.288:.341):cut==='curls'?.295:id===32?.538:.454
   oval(head,hair,0,-.166,-.137,.275,length,.134)
   for(let d of [-1,1])for(let j=0;j<4;j++){
    const side=node(head,d*(.206+j*.011),.121,-.09+j*.056)
    const h=length*(.76+.12*sin(j+d))
-   oval(side,j===2?locks:hair,0,-h,0,.062,h+.064,.067,0,0,d*(.03+j*.018))
+   part(side,'lock',j===2?locks:hair,0,-h,0,.072,h+.096,.08,-.053,d<0?PI:0,d*(.02+j*.019))
    if(cut==='wavesLong'||cut==='layer'||cut==='fringe')oval(side,hair,d*.041,-h*1.76,.024,.065,h*.4,.068,0,0,-d*.34)
    motions.push(t=>{side.rotation.z=.046*sin(t*1.95+d+j*.18);side.rotation.x=.062*cos(t*1.4+j*.06)})
   }
@@ -209,9 +275,27 @@ function makePerson([id,x,z,y,facing],zone,slot){
    oval(head,j%3?hair:locks,d*(.256+.028*cos(3.4*j)),.172-.046*j,.054+.081*cos(4*j),r,1.32*r,r)
   }
  }
- for(let j=0;j<7;j++){
-  let xx=(j-3)*.063
-  oval(head,j===1?locks:hair,xx,.202-.051*(xx/.19)**2+.023*cos(.82*j+id)+(cut==='part'?.041*cos(j-2.5):cut==='sweep'?.025*sin(j):0),.143-.052*(xx/.19)**2,.069,cut==='fringe'?.124:cut==='sweep'?.113:.083,.084,0,.18,cut==='fringe'?.18:long&&j>=3?.77:-.75)
+ // Alternate a swept fringe, a parted crown, long side locks and curls.
+ const parted=long&&cut!=='fringe'||cut==='part'||cut==='bun'
+ const curls=cut==='puff'||cut==='curls'
+ if(!curls){
+  const bangs=cut==='fringe'
+  for(let j=0;j<9;j++){
+   const u=(j-4)*.25, side=parted?Math.sign(u+.16*partSide):partSide
+   const h=bangs?.122:parted?.134:cut==='waves'||cut==='sweep'?.133:.099
+   const slope=parted?.097:.042
+   const y=(bangs?.184:parted?.249:.196)-slope*u*u+.014*cos(j*.82+identity)
+   const z=.159-.094*u*u
+   const lean=bangs?.124*partSide:parted?side*(1.07-.68*Math.abs(u)):side*(.85+.24*sin(j*.9))
+   const x=u*(parted?.189:.17)
+   const streak=tint(hair,j%4===1?1.39:1+.135*cos(j*2.4))
+   part(head,'lock',streak,x,y,z,.068,h,.079,-.03,side<0?PI:0,lean)
+   if(j===2||j===4||j===6)part(head,'lock',tint(streak,1.55),x,y+.016,z+.074,.006,h*.48,.009,0,side<0?PI:0,lean,true)
+  }
+  if(parted)for(let d of [-1,1]){
+   part(head,'lock',hair,.193*d,.09,.093,.057,.163,.066,-.088,d<0?PI:0,d*.294)
+   part(head,'lock',locks,.199*d,.094,.137,.009,.084,.011,-.031,d<0?PI:0,d*.35,true)
+  }
  }
  if(has('yellowcap')){
   oval(head,brass,0,.21,0,.277,.149,.26)
@@ -229,18 +313,23 @@ function makePerson([id,x,z,y,facing],zone,slot){
 
  // Joint rotations are local to the upper arm. Hands and props follow the wrist.
  for(const d of [-1,1]){
-  const shoulder=node(chest,d*.2,.455,0),elbow=node(shoulder,0,-.261,0),hand=node(elbow,0,-.237,0)
+  const shoulder=node(chest,d*.184*fit,.456,0),elbow=node(shoulder,0,-.261,0),hand=node(elbow,0,-.237,0)
   arms.push({d,shoulder,elbow,hand})
   const sleeves=jacket||has('hood')||[8,16,22,23,28,33].includes(id)
   const bare=has('cuffs')||!sleeves
-  oval(shoulder,shirt,0,-.036,0,.077,.099,.085)
-  line(shoulder,shirt,[0,0,0],[0,sleeves?-.266:-.156,0],.07)
+  form(shoulder,'sleeve',shirt,1,sleeves?1:.589,1)
+  if(!sleeves)line(shoulder,tint(shirt,.85),[0,-.133,0],[0,-.148,0],.071,true)
   if(!sleeves)line(shoulder,face,[0,-.15,0],[0,-.264,0],.053)
   oval(elbow,sleeves?shirt:face,0,0,0,sleeves?.068:.055,.069,.059)
-  line(elbow,bare?face:shirt,[0,0,0],[0,-.226,0],bare?.048:.061)
+  form(elbow,'forearm',bare?face:shirt,bare?1:1.35,1,bare?1:1.35)
+  if(!bare)line(elbow,tint(shirt,.88),[0,-.199,0],[0,-.23,0],.061)
   if(has('cuffs'))line(elbow,tint(shirt,1.25),[0,-.004,0],[0,-.081,0],.071)
   if(has('stripes'))for(const a of [shoulder,elbow])for(let k=1;k<4;k++)line(a,snow,[0,-k*.067,0],[0,-k*.067-.011,0],a===elbow?.063:.071,true)
-  if(has('watch')&&d===1)line(elbow,ink,[0,-.18,0],[0,-.214,0],.054)
+  if(has('watch')&&d===1){
+   line(elbow,ink,[0,-.18,0],[0,-.214,0],.054)
+   detail(elbow,brass,0,-.197,.051,.023,.025,.01)
+   detail(elbow,snow,0,-.197,.059,.018,.02,.006)
+  }
   const glove=board?'37333f':face
   oval(hand,glove,0,-.032,0,.055,.079,.055)
   detail(hand,glove,-d*.044,-.025,.026,.024,.046,.025)
@@ -321,7 +410,9 @@ function makePerson([id,x,z,y,facing],zone,slot){
    tail.rotation.y=sin(t*(cat?2.4:6.5)+x*8)*.74
    h.rotation.y=.424*sin(t*1.29+z*8)
    h.rotation.z=.162*cos(t*2.13+x*7)
-   h.rotation.x=.087*sin(2*t)
+   const greet=glanceAt(t)
+   h.rotation.x=.087*sin(2*t)-.46*greet
+   h.rotation.y+=(x<0?.56:-.56)*greet
   })
  }
  if(has('dogs')){
@@ -371,15 +462,32 @@ function makePerson([id,x,z,y,facing],zone,slot){
   }
   const bend=crouch?.851+.062*breath:board?.32+.088*breath:0
   hip.position.y=run?.759+.039*cos(beat*2):.777+.003*breath+(board?.048-.686*(1-cos(bend)):0)
-  chest.rotation.set(run?.22:crouch?.385:.018*breath,.109*sin(a*.63),.024*cos(a*.87))
+  const glance=glanceAt(time+id)
+  const still=!run&&!board&&pose!=='point'
+  const weight=still?.026*Math.tanh(1.4*sin(.37*a+identity)):0
+  hip.position.x=weight
+  chest.rotation.set(run?.226+.026*cos(2*beat):crouch?.385:.016*breath+.042*glance*Math.abs(petSide),
+    run?.185*cos(beat):.099*sin(a*.63)+petSide*.098*glance,
+    board?.123*sin(a*.84):.025*cos(a*.87)+weight*1.24)
   chest.scale.y=1+.012*breath
-  head.rotation.set(-.064+.069*sin(a*1.27)+.04*cos(2*a),.238*sin(.68*a+.65),.057*cos(.74*a))
-  for(const eye of eyes)eye.scale.y=1-.947*Math.pow(Math.max(0,cos(a*.96)),146)
+  const nodAmount=pose==='wave'?.114*sin(3*a)*glance:0
+  const glanceDown=petSide?(has('shoulderCat')?.118:.338)*glance:0
+  head.rotation.set(run?-.148:crouch?-.24:-.048+.046*sin(1.27*a)+nodAmount+glanceDown,
+   run?-.132*cos(beat):.144*sin(.68*a+.65)+petSide*.473*glance,
+   .045*cos(.74*a)+petSide*.094*glance)
+  const blink=Math.pow(Math.max(0,cos(a*.96+.26*sin(.83*a))),138)
+  for(const eye of eyes){
+   eye.scale.y=1-.955*blink
+   eye.children[0].position.x=.006*Math.tanh(3.4*sin(a*.69+identity))
+  }
+  for(const brow of brows)brow.position.y=.054+.007*cos(1.14*a)
+  mouth.scale.y=1+.152*sin(a*.91)
   for(const {thigh,knee,foot,side:d} of legs){
    const lifted=pose==='point'&&d===1
    thigh.rotation.x=run?-.27+d*.77*sin(beat):lifted?-.32:-bend
    knee.rotation.x=run?.691+.615*cos(beat-.89+(d<0?PI:0)):lifted?1.42+.1*breath:2*bend
-   thigh.rotation.z=d*(board?.168:.054)
+   thigh.rotation.z=d*(board?.168:.054)-weight/.682
+   foot.rotation.z=-thigh.rotation.z
    foot.rotation.x=run?.176*d*cos(beat):lifted?.37:-bend
    foot.rotation.y=d*(board?.48:.155)
   }
@@ -416,50 +524,112 @@ function makePerson([id,x,z,y,facing],zone,slot){
     const reach=vec(d*(wave?.12+.33*sin(a*2.48):pose==='racket'?.02:-.063),.892+.08*breath,wave?.274:.447+.163*breath).normalize()
     elbow.quaternion.copy(shoulder.quaternion).invert().multiply(new T.Quaternion().setFromUnitVectors(vec(0,-1,0),reach))
    }
-   hand.rotation.z=wave?.446*sin(a*3.57):.065*breath
+   if(wave){
+    const greeting=.19+.81*Math.pow(.5+.5*cos(.612*a),2)
+    shoulder.rotateZ(.23*(1-greeting))
+    hand.rotation.z=greeting*.544*sin(a*4.016)
+   }else{
+    hand.rotation.z=.065*breath
+    if(d===-1&&['flower','soda','tool','bread','peace'].includes(pose)){
+     shoulder.rotateX(-.315*glance)
+     shoulder.rotateZ(.16*glance)
+     head.rotation.y-=.273*glance
+     head.rotation.x+=.071*glance
+    }
+    if(d===-1&&pose==='racket')shoulder.rotateZ(.264*sin(a*1.49))
+    if(d===1&&pose==='point')shoulder.rotateZ(.184*gesture)
+    if(pose==='cradle')elbow.rotateX(-.074*sin(a*1.53))
+   }
   }
   for(const f of motions)f(time+id)
   root.updateMatrixWorld(true)
  }
- return {id,name,zone,slot,x,y,z,height,facing,root,pieces,animate}
+ return {id,name,zone,slot,x,y,z,height,facing,root,head,pieces,animate}
 }
 
 
 // Static part transforms are shared between the map and the close-up studio.
 // Batch by shape so the number of draw calls is independent of the team size.
-export function makeTeam(scene){
+export function makeTeam(scene,paper=null){
  const groups=placements.map((zone,i)=>zone.map((p,j)=>makePerson(p,i,j)))
  const all=groups.flat(),matrix=new T.Matrix4()
  const studio=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.01,40)
- const lamp=new T.DirectionalLight(0xffebd4,1.74)
- lamp.position.set(-2,4,3)
- studio.add(new T.HemisphereLight(0xfffaf4,0xd7dcff,1.99),lamp)
+ const lamp=new T.DirectionalLight(0xffeed5,1.93)
+ lamp.castShadow=true
+ lamp.shadow.mapSize.set(1024,1024)
+ Object.assign(lamp.shadow.camera,{left:-.395,right:.395,bottom:-.42,top:.42,near:1,far:9})
+ lamp.shadow.normalBias=.0012
+ lamp.shadow.bias=-.00027
+ lamp.shadow.radius=2
+ studio.add(lamp.target)
+ const edge=new T.DirectionalLight(0xffdbc1,1.13)
+ edge.position.set(3,1,-4)
+ studio.add(new T.HemisphereLight(0xfff8eb,0xd1ddff,1.61),lamp,edge)
  const material=new T.MeshStandardMaterial({roughness:1})
  material.onBeforeCompile=shader=>{
+  // The coordinates stay on the mesh as the character or camera turns.
+  shader.uniforms.paperWash={value:paper}
+  shader.vertexShader='varying vec3 pigmentAt;\n'+shader.vertexShader.replace('#include <begin_vertex>',`
+    #include <begin_vertex>
+    pigmentAt=position;
+  `)
+  shader.fragmentShader='varying vec3 pigmentAt; uniform sampler2D paperWash;\n'+shader.fragmentShader
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
    float key=dot(normal, normalize(vec3(-.44,.74,.54)));
    float brush=.84+.13*smoothstep(-.2,.04,key)+.078*smoothstep(.6,.66,key);
-   outgoingLight=mix(outgoingLight,brush*diffuseColor.rgb,.34);
+   vec2 uv=pigmentAt.xy+pigmentAt.z*vec2(.37,.64);
+   float dry=texture2D(paperWash,uv*.77).r-.5;
+   float wash=texture2D(paperWash,uv*vec2(.43,1.18)).g-.5;
+   float light=smoothstep(.49,.61,key+dry*.23);
+   outgoingLight=mix(outgoingLight,brush*diffuseColor.rgb,.30);
+   outgoingLight*=1.+.124*dry+.115*wash;
+   outgoingLight+=vec3(.012,.008,.004)*light;
+
    #include <opaque_fragment>`)
  }
+ const cloth=material.clone()
+ cloth.vertexColors=true
+ cloth.onBeforeCompile=material.onBeforeCompile
  const kinds={
   oval:()=>new T.SphereGeometry(1,18,13),
   detail:()=>new T.SphereGeometry(1,12,8),
   tip:()=>new T.ConeGeometry(1,1,12),
   box:()=>new T.BoxGeometry(),
   skirt:()=>new T.CylinderGeometry(.75,1,1,20),
-  body:()=>new T.CylinderGeometry(1.04,.98,1,18),
   tube:()=>new T.CylinderGeometry(1,1,1,12),
-  ring:()=>new T.TorusGeometry(1,.124,7,32)
+  ring:()=>new T.TorusGeometry(1,.104,7,36),
+  frames:()=>{
+   const points=Array.from({length:48},(_,j)=>{
+    const a=j*PI/24,q=x=>Math.sign(x)*Math.abs(x)**.63
+    return vec(q(sin(a)),q(cos(a)),0)
+   })
+   return new T.TubeGeometry(new T.CatmullRomCurve3(points,true),48,.12,7,true)
+  }
  }
  function batch(target,close){
   const result={}
-  for(const [k,fn] of Object.entries(kinds)){
+  const factories={...kinds}
+  for(const k of shapeNames)factories[k]=()=>figureGeometry(k,close)
+  if(!close){
+   factories.oval=factories.detail=()=>new T.SphereGeometry(1,7,5)
+   factories.frames=factories.ring=()=>new T.TorusGeometry(1,.134,4,12)
+   factories.tube=()=>new T.CylinderGeometry(1,1,1,6)
+  }
+  for(const [k,fn] of Object.entries(factories)){
    const counts=all.map(a=>a.pieces.filter(p=>p.kind===k).length)
-   const geo=close?fn():k==='oval'||k==='detail'?new T.SphereGeometry(1,7,5):k==='ring'?new T.TorusGeometry(1,.134,4,12):k==='tube'?new T.CylinderGeometry(1,1,1,6):fn()
-   const mesh=new T.InstancedMesh(geo,material,close?Math.max(...counts):counts.reduce((a,b)=>a+b,0))
+   const geo=fn()
+   if(k==='face'&&close){
+    const {position,color}=geo.attributes
+    for(let v=0;v<position.count;v++){
+     const x=Math.abs(position.getX(v)),y=position.getY(v)
+     const blush=position.getZ(v)>.08?Math.exp(-(((x-.139)/.067)**2+((y+.08)/.046)**2)):0
+     color.setXYZ(v,1+.045*blush,1-.26*blush,1-.23*blush)
+    }
+   }
+   const mat=geo.attributes.color?cloth:material
+   const mesh=new T.InstancedMesh(geo,mat,close?Math.max(...counts):counts.reduce((a,b)=>a+b,0))
    mesh.frustumCulled=false
-   mesh.castShadow=mesh.receiveShadow=!close
+   mesh.castShadow=mesh.receiveShadow=true
    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
    target.add(mesh)
    result[k]=mesh
@@ -471,12 +641,18 @@ export function makeTeam(scene){
  runShade.rotation.x=-PI/2
  scene.add(runShade)
  const gradient=new T.Mesh(new T.PlaneGeometry(2,2),new T.ShaderMaterial({
+  uniforms:{paperWash:{value:paper}},
   vertexShader:'varying vec2 st;void main(){st=uv;gl_Position=vec4(position.xy,1.,1.);}',
   fragmentShader:`varying vec2 st;
+  uniform sampler2D paperWash;
   void main(){
    vec3 bg=mix(vec3(.55,.788,.82),vec3(.982,.936,.807),smoothstep(.09,.70,st.y));
    float d=length((st-.5)*vec2(1.14,.8));
    float grain=fract(sin(dot(floor(gl_FragCoord.xy),vec2(41.13,289.13)))*43758.54);
+   float mottling=texture2D(paperWash,st*vec2(1.25,1.)).g-.5;
+   float strokes=texture2D(paperWash,st*vec2(2.8,4.)).r-.5;
+   float brush=mottling*.127+strokes*.086;
+   bg+=brush*(.31+smoothstep(.17,.48,d));
    gl_FragColor=vec4(bg*(1.02-.151*d)+.024*(grain-.5),1.);
    #include <colorspace_fragment>
   }`,depthWrite:false
@@ -488,6 +664,7 @@ export function makeTeam(scene){
  studio.add(plinth)
  for(let i=0;i<3;i++){
   const pad=new T.Mesh(new T.CylinderGeometry(.868-i*.008,.866,.045,80),new T.MeshStandardMaterial({color:[0x317486,0xf2ae54,0xffedc4][i]}))
+  pad.receiveShadow=true
   pad.position.y=-.115+i*.045
   plinth.add(pad)
  }
@@ -516,15 +693,21 @@ export function makeTeam(scene){
   }
 
  }
- function poseCamera(actor,w,h,angle,tilt){
+ function poseCamera(actor,w,h,angle,tilt,detail=0){
   const r=actor.height
   plinth.position.set(actor.x,actor.y,actor.z)
   plinth.scale.setScalar(r)
+  lamp.target.position.copy(plinth.position)
+  lamp.target.position.y+=r*.8
+  lamp.position.copy(lamp.target.position).add(vec(-2.2,3.8,2.7))
   const focus=vec(actor.x,actor.y+(.81-.081*tilt)*r,actor.z)
+  const upper=vec().setFromMatrixPosition(actor.head.matrixWorld)
+  upper.y-=.244*r
+  focus.lerp(upper,detail)
   const heading=angle+actor.facing
   camera.position.copy(focus).addScaledVector(vec(sin(heading)*cos(tilt),sin(tilt),cos(heading)*cos(tilt)),5)
   camera.lookAt(focus)
-  const size=r*Math.max(1.58,.963*h/w,1.18*h/Math.max(126,h-(h>580?178:122)))
+  const size=r*Math.max(1.58,.963*h/w,1.18*h/Math.max(126,h-(h>580?178:122)))*(1-.39*detail)
   Object.assign(camera,{left:-size*w/h,right:size*w/h,top:size,bottom:-size})
   camera.updateProjectionMatrix()
   return 2*size*w/h
