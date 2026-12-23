@@ -12,7 +12,7 @@ HERE=os.path.dirname(os.path.abspath(__file__));src=open(HERE+'/paint.py').read(
 pre=sys.argv[1];todo=json.load(open(pre+'_extra.json')).get('touch',[]);tex,keep=pre+'_tex.png',pre+'_tex0.png'
 if os.path.exists(keep) and os.path.getmtime(keep)>=os.path.getmtime(tex)-1 or (os.path.exists(keep) and os.path.exists(pre+'_touched') and os.path.getmtime(tex)<=os.path.getmtime(pre+'_touched')+2):shutil.copy2(keep,tex)
 if not todo:sys.exit()
-shutil.copy2(tex,keep);z=np.load(pre+'_fit.npz');V,F,UV,N=z['V'],z['F'],z['UV'],z['N'];T=np.array(Image.open(tex).convert('RGB')).astype(np.float32);S=T.shape[0];U=UV%1
+shutil.copy2(tex,keep);z=np.load(pre+'_fit.npz');V,F,UV,N=z['V'],z['F'],z['UV'],z['N'];T=np.array(Image.open(tex).convert('RGB')).astype(np.float32);S=T.shape[0];U=UV%1;F=F[np.ptp(U[F],axis=1).max(1)<.5]
 _,fi,ba=ns['raster'](np.stack([U[:,0]*S,(1-U[:,1])*S],1),np.zeros(len(U)),F,S,S);m=fi>=0;t=F[fi[m]];w=np.c_[ba[m],1-ba[m].sum(1)];X=(V[t]*w[...,None]).sum(1);n=(N[t]*w[...,None]).sum(1);C=T[m]
 hexa=lambda h:np.array([int(h[i:i+2],16) for i in(1,3,5)],np.float32);lab=lambda c:cv2.cvtColor((np.atleast_2d(c)[None]/255).astype(np.float32),cv2.COLOR_RGB2LAB)[0]
 for q in todo:

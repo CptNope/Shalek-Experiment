@@ -88,7 +88,7 @@ mids=lambda l:np.vstack([l,(l[159]+l[145])/2,(l[386]+l[374])/2,(l[0]+l[17])/2])
 if fd is not None:fd=mids(fd)
 HEADF=(fd[152][1]/S-ys.min())/hh+.012 if fd is not None else .19;print('head is',round(float(HEADF),3),'of the height')
 # every texel: where is it, which way does it face, can the drawing see it
-Pt=np.stack([UV[:,0]%1*TS,(1-UV[:,1]%1)*TS],1);_,tf,tb=raster(Pt,np.zeros(len(V)),F,TS,TS);tm=tf>=0
+Pt=np.stack([UV[:,0]%1*TS,(1-UV[:,1]%1)*TS],1);_,tf,tb=raster(Pt,np.zeros(len(V)),np.where((np.ptp(UV[F]%1,axis=1).max(1)>.5)[:,None],0,F),TS,TS);tm=tf>=0
 X=attr(V,tf,tb);nn=attr(N,tf,tb);nn/=np.linalg.norm(nn,axis=-1,keepdims=True)+1e-9
 q2,tz=project(p,X.reshape(-1,3),S);q2=q2.reshape(TS,TS,2).astype(np.float32);tz=tz.reshape(TS,TS)
 face=(nn@cam(p).T)[...,2];zz=cv2.dilate(np.where(m,zb,-9).astype(np.float32),np.ones((3,3)))
@@ -178,6 +178,12 @@ if not os.environ.get('TRUST'):w=np.where(body,w*(1-ss(14,26,cv2.GaussianBlur(of
 # trouser side colours the trouser back and a cat doesn't colour the jacket behind it.
 from scipy.spatial import cKDTree
 print('own colours',round(raw_mean),'lifted' if murky else 'usable')
+# Keep what seams.py needs: the lined-up drawing, how far to trust it, and where the face is.
+fz=np.zeros((TS,TS),np.float32)
+if fd is not None:
+    hull_=np.zeros((h2,w2),np.uint8);cv2.fillConvexPoly(hull_,cv2.convexHull(fd[:468].astype(np.int32)),1);fz=cv2.remap(hull_.astype(np.float32),q2[...,0]+d[...,0]-.5,q2[...,1]+d[...,1]-.5,cv2.INTER_LINEAR)*(onhead&near_)
+np.savez(out+'_state.npz',hit=hit.clip(0,255).astype(np.uint8),w=(w*255).astype(np.uint8),fz=(fz*255).astype(np.uint8),face=(face*127).astype(np.int8),HEADF=float(HEADF))
+if os.environ.get('STATE'):sys.exit()
 solidw=(w>.75).ravel();src_=np.flatnonzero(solidw);src_=rng.choice(src_,min(len(src_),140000),replace=False);half=np.zeros((TS,TS),bool);half[::2,::2]=True;want=np.flatnonzero((half&tm&(w<.98)).ravel())
 def borrow(f_,k):
     d_,i_=cKDTree(f_[0]).query(f_[1],k=k,workers=-1);c_=hit.reshape(-1,3)[src_][i_];o_=np.argsort(c_.mean(-1),1);return d_[:,0],np.take_along_axis(c_,o_[:,k//2-1:k//2+2,None],1).mean(1)

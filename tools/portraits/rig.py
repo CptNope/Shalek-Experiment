@@ -9,11 +9,25 @@ z=np.load(pre+'_fit.npz');V,F,UV=z['V'],z['F'],z['UV'];J={k:np.array(v) for k,v 
 try:X=json.load(open(pre+'_extra.json'))
 except FileNotFoundError:X={}
 img=Image.open(pre+'_tex.png').convert('RGB');T=np.asarray(img).astype(np.float32)/255;S=T.shape[0]
+# TRELLIS.2 models the whole shirt inside an open jacket. Shrinking would poke it through, and tiny
+# cracks would show it, so drop every triangle that can't be seen from any of 90 directions.
+from numba import njit
+src=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'paint.py')).read();ns={'np':np,'njit':njit};exec(src[src.index('@njit'):src.index('def cam(p)')].replace('(cache=True)',''),ns);raster=ns['raster']
+def outside(V,F,rings=3):
+    hits=np.zeros(len(F),int);sc=1000;ctr=(V.max(0)+V.min(0))/2;R=np.linalg.norm(V-ctr,axis=1).max();w=int(2*R*sc)+4
+    for k in range(90):
+        y=1-(k+.5)/90*1.62;a=k*2.399963;d=np.array([np.cos(a)*np.sqrt(1-y*y),y,np.sin(a)*np.sqrt(1-y*y)]);u=np.cross([0,1,0],d);u/=np.linalg.norm(u);v=np.cross(d,u);q=V-ctr
+        _,fi,_=raster(np.stack([(q@u)*sc+w/2,w/2-(q@v)*sc],1),q@d,F,w,w);hits[np.unique(fi[fi>=0])]+=1
+    see=hits>=2;_,i=np.unique(np.round(V,5),axis=0,return_inverse=True);G=i.ravel()[F]
+    for _ in range(rings):t=np.zeros(G.max()+1,bool);t[G[see]]=True;see=t[G].any(1)
+    return see,hits
+see,SEEN=outside(V,F);SEEN=SEEN[see];print('hidden triangles removed',int((~see).sum()),'of',len(F));F=F[see]
 bpy.ops.wm.read_factory_settings(use_empty=True)
 b3=lambda p:Vector((p[0],-p[2],p[1]))  # viewer (y up, facing +z) to Blender (z up, facing -y)
 me=bpy.data.meshes.new('body');me.from_pydata([b3(v) for v in V],[],F.tolist());l=me.uv_layers.new(name='uv');l.data.foreach_set('uv',UV[F.ravel()].astype(np.float32).ravel())
 ob=bpy.data.objects.new('body',me);bpy.context.scene.collection.objects.link(ob);bpy.context.view_layer.objects.active=ob;ob.select_set(True)
 bm=bmesh.new();bm.from_mesh(me);bmesh.ops.remove_doubles(bm,verts=bm.verts,dist=1e-5);uvl=bm.loops.layers.uv.active
+r=bmesh.ops.holes_fill(bm,edges=[e for e in bm.edges if e.is_boundary],sides=12);bmesh.ops.triangulate(bm,faces=r['faces']);print('cracks sealed',len(r['faces']))
 def colour(f):
     u=sum(l[uvl].uv.x for l in f.loops)/len(f.loops);v=sum(l[uvl].uv.y for l in f.loops)/len(f.loops);return T[min(S-1,int((1-v%1)*S)),min(S-1,int(u%1*S))]
 def lab(c):
@@ -77,17 +91,34 @@ bmesh.ops.recalc_face_normals(bm,faces=bm.faces);bm.to_mesh(me);bm.free()
 hx,hz=(J['earL']+J['earR'])[[0,2]]/2;wide=X.get('head',.1)
 def headish(p,up=0):return p[1]>chin+up and np.hypot(p[0]-hx,(p[2]-hz)*.8)<wide*(1.25 if p[1]>chin+.05 else 1)
 # keep detail where people look
+from scipy.spatial import cKDTree
+uv_=np.array([l.uv[:] for l in me.uv_layers[0].data])%1;fc=np.array([T[np.clip(((1-uv_[list(p.loop_indices)][:,1].mean())*S).astype(int),0,S-1),np.clip((uv_[list(p.loop_indices)][:,0].mean()*S).astype(int),0,S-1)] for p in me.polygons]);fp=np.array([pv(p.center) for p in me.polygons])
+i=cKDTree(fp).query(np.array([pv(v.co) for v in me.vertices]),k=24,workers=-1)[1];border=np.sort(np.abs(fc[i]-np.median(fc[i],1)[:,None]).max(2),1)[:,-5]>.22;print('border vertices',int(border.sum()),'of',len(border)) # where two colours meet, the shape must hold still
 g=ob.vertex_groups.new(name='w');chin=J['mouthL'][1]*.5+J['mouthR'][1]*.5-.05
 for v in me.vertices:
-    p=pv(v.co);d=min(near(p,J['wrist'+s],J['index'+s]) for s in 'LR');g.add([v.index],.2 if headish(p) else .45 if d<.045 else 1,'REPLACE')
+    p=pv(v.co);d=min(near(p,J['wrist'+s],J['index'+s]) for s in 'LR');g.add([v.index],.2 if headish(p) else .3 if border[v.index] else .45 if d<.045 else 1,'REPLACE')
 m=ob.modifiers.new('d','DECIMATE');m.ratio=FACES/len(me.polygons);m.use_collapse_triangulate=True;m.vertex_group='w';m.vertex_group_factor=.45;bpy.ops.object.modifier_apply(modifier='d');ob.vertex_groups.clear();me=ob.data
 # A fresh unwrap for the small mesh, with more room for the face; colours come from the nearest painted spot.
 from numba import njit
 from scipy.spatial import cKDTree
 src=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'paint.py')).read();ns={'np':np,'njit':njit};exec(src[src.index('@njit'):src.index('def cam(p)')].replace('(cache=True)',''),ns);raster=ns['raster']
 def texels(P3,N3,F3,U3,n):
-    _,fi,ba=raster(np.stack([U3[:,0]*n,(1-U3[:,1])*n],1),np.zeros(len(U3)),F3,n,n);k=fi>=0;t=F3[fi[k]];w=np.c_[ba[k],1-ba[k].sum(1)][...,None];nn=(N3[t]*w).sum(1);nn/=np.linalg.norm(nn,axis=1,keepdims=True)+1e-9;return k,(P3[t]*w).sum(1),nn
+    px=np.stack([U3[:,0]*n,(1-U3[:,1])*n],1)[F3];e=px-px[:,:1];area=np.sqrt(np.abs(e[:,1,0]*e[:,2,1]-e[:,1,1]*e[:,2,0]));_,fi,ba=raster(px.reshape(-1,2),np.repeat(area,3),np.arange(len(F3)*3).reshape(-1,3),n,n);k=fi>=0;t=F3[fi[k]];w=np.c_[ba[k],1-ba[k].sum(1)][...,None];nn=(N3[t]*w).sum(1);nn/=np.linalg.norm(nn,axis=1,keepdims=True)+1e-9;return k,(P3[t]*w).sum(1),nn
 bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.smart_project(angle_limit=1.15,island_margin=.003,area_weight=.3);bpy.ops.object.mode_set(mode='OBJECT')
+# The unwrap can fold a patch over itself, and then two places share one bit of paint: give those triangles a patch of their own.
+me=ob.data
+def folded():
+    u=np.array([l.uv[:] for l in me.uv_layers[0].data]);t=np.array([p.loop_indices[:] for p in me.polygons]);n=2048;px=u*n;z_=np.zeros(len(u));z_[t.ravel()]=np.repeat(np.arange(len(t)),3)
+    a=raster(px,z_,t,n,n)[1];b=raster(px,-z_,t,n,n)[1];k=(a>=0)&(a!=b);vs=np.array([p.vertices[:] for p in me.polygons]);q=np.unique(np.stack([a[k],b[k]],1),axis=0)
+    e=px[t][:,1:]-px[t][:,:1];ar=np.abs(e[:,0,0]*e[:,1,1]-e[:,0,1]*e[:,1,0])/2;hits_=np.zeros(len(t));pair=[(i,j) for i,j in q if len(set(vs[i])&set(vs[j]))==0];return pair,ar,u,t
+pair,ar,u,t=folded();apart=set()
+for i,j in sorted(pair,key=lambda p:-max(ar[p[0]],ar[p[1]])):
+    if i not in apart and j not in apart:apart.add(i if ar[i]<ar[j] else j)
+co=np.array([pv(v.co) for v in me.vertices]);vs=np.array([p.vertices[:] for p in me.polygons]);a3=np.linalg.norm(np.cross(co[vs[:,1]]-co[vs[:,0]],co[vs[:,2]]-co[vs[:,0]]),axis=1)/2;sc=np.sqrt(ar.sum()/2048**2/a3.sum())
+for k,f in enumerate(sorted(apart)):
+    A,Bp,Cp=co[vs[f]];e1=Bp-A;L=np.linalg.norm(e1)+1e-9;e1=e1/L;w_=Cp-A;x=w_@e1;y=np.linalg.norm(w_-x*e1)
+    for li,(uu,vv) in zip(t[f],((0,0),(L,0),(x,y))):me.uv_layers[0].data[li].uv=(1.2+uu*sc+(k%40)*.1,vv*sc+(k//40)*.1)
+print('folded triangles set apart',len(apart))
 bm=bmesh.new();bm.from_mesh(me);ul=bm.loops.layers.uv.active;done=set();bm.faces.ensure_lookup_table()
 for f in bm.faces: # scale each island that lies on the head
     if f.index in done:continue
@@ -157,13 +188,33 @@ for box in X.get('still',[]): # a pet that is fused to a leg can be boxed off by
     q=(P[:,0]>box[0])&(P[:,0]<box[1])&(P[:,1]>box[2])&(P[:,1]<box[3]);W[q]=0;W[q,ix('still')]=1
 none=W.sum(1)<1e-4;arms=[0]+[k for k,b in enumerate(B) if b[0][:-1] in('upper','fore','hand')];D2=D.copy();D2[:,arms]=9;W[np.flatnonzero(none),D2[none].argmin(1)]=1;W/=W.sum(1,keepdims=True)
 # colours, now that we know which surface is which
-k0,p0,n0=texels(V,z['N'],F,UV%1,S);tree=cKDTree(np.c_[p0,n0*.012]);c0=T[k0]
+# (a triangle with no width in space can still own a wide strip of texture, painted for something else, and one
+# whose texture position wraps from 1 to 0 would be drawn right across the sheet)
+ab,ac=V[F[:,1]]-V[F[:,0]],V[F[:,2]]-V[F[:,0]];long=np.maximum.reduce([np.linalg.norm(q,axis=1) for q in(ab,ac,ab-ac)]);thin=np.linalg.norm(np.cross(ab,ac),axis=1)<.04*long**2;thin|=np.ptp(UV[F]%1,axis=1).max(1)>.5;print('widthless or wrapped',int(thin.sum()))
+G0=F[(SEEN>=X.get('seen',7))&~thin];k0,p0,n0=texels(V,z['N'],G0,UV%1,S);tree=cKDTree(np.c_[p0,n0*.012]);c0=T[k0]
+# stray texels along the borders of texture patches show up as dashes: outvote them with their neighbours in space
+import cv2
+rim=cv2.erode(np.pad(k0,1).astype(np.uint8),np.ones((7,7),np.uint8))[1:-1,1:-1][k0]==0;qq=np.c_[p0,n0*.012];it=cKDTree(qq[~rim]);ci=c0[~rim];rim=np.flatnonzero(rim);fix=0
+for q in np.array_split(rim,max(1,len(rim)//40000)):
+    d,i=it.query(qq[q],k=24,workers=-1);c=ci[i];m=np.median(c,1);odd=(d[:,0]<.006)&((np.abs(c-c0[q][:,None]).max(2)<.08).mean(1)<.09);c0[q[odd]]=m[odd];fix+=odd.sum()
+print('stray border texels',fix,'of',len(rim))
 me=ob.data;me.calc_loop_triangles();LV=np.array([l.vertex_index for l in me.loops]);LU=np.array([l.uv[:] for l in me.uv_layers[0].data]);LT=np.array([t.loops[:] for t in me.loop_triangles])
 LP=np.array([pv(v.co) for v in me.vertices])[LV];LN=np.array([[v.normal.x,v.normal.z,-v.normal.y] for v in me.vertices])[LV]
 k1,p1,n1=texels(LP,LN,LT,LU,TS*2);q0,q1=np.c_[p0,n0*.012],np.c_[p1,n1*.012]
 def fetch(tr,cs,q):
     d,i=tr.query(q,k=4,workers=-1);w=1/(d+1e-4);return (cs[i]*w[...,None]).sum(1)/w.sum(1,keepdims=True)
 c1=fetch(tree,c0,q1)
+# Where two layers are close, shrinking can leave the outer one nearer to the colours beneath it: look straight in from outside instead.
+few=cKDTree(np.c_[p0,n0*.002][::30]);cs_=c0[::30];edge=[]
+for a0 in range(0,len(q1),200000):
+    c=cs_[few.query(np.c_[p1[a0:a0+200000],n1[a0:a0+200000]*.002],k=8,workers=-1)[1]];edge.append(np.ptp(c,axis=1).max(1)>.1)
+edge=np.flatnonzero(np.concatenate(edge)&(p1[:,1]<chin));sky=BVHTree.FromPolygons([Vector(v) for v in V],[tuple(int(q) for q in f) for f in G0]);hp,hn,hk=[],[],[]
+LIFT=X.get('lift',.012)
+for k in edge:
+    n_=Vector(n1[k]);h=sky.ray_cast(Vector(p1[k])+n_*LIFT,-n_,LIFT+.006)
+    if h[0] is not None and h[1].dot(n_)>.25:hp.append(h[0][:]);hn.append(h[1][:]);hk.append(k)
+if hk:c1[hk]=fetch(tree,c0,np.c_[np.array(hp),np.array(hn)*.012])
+print('looked in from outside',len(hk),'of',len(edge))
 # Where a hand was cut loose, skin only takes skin colours and cloth only cloth.
 if HAND:
     def vlab(c):
@@ -178,6 +229,7 @@ if HAND:
         for want,src_ in((arm1,sk),(~arm1,deep)):
             t=m1&want
             if t.any() and src_.sum()>200:c1[t]=fetch(cKDTree(q0[m0][src_]),c0[m0][src_],q1[t])
+if os.environ.get('DBG'):np.savez(os.environ['DBG'],p0=p0,c0=c0,n0=n0,p1=p1,c1=c1,n1=n1,k1=k1)
 import cv2
 t1=np.zeros((TS*2,TS*2,3),np.float32);t1[k1]=c1;_,lb=cv2.distanceTransformWithLabels((~k1).astype(np.uint8),cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL);lut=np.zeros((lb.max()+1,3),np.float32);lut[lb[k1]]=c1;t1=lut[lb]
 print('atlas used',round(k1.mean(),2));T=t1;S=TS*2;img=Image.fromarray((t1.clip(0,1)*255).astype(np.uint8))

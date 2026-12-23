@@ -1,1 +1,1 @@
-{"free":"R","wave":"R","sunglasses":{"x":-0.012,"size":0.096,"tilt":0.1}}
+{"free": "R", "wave": "R", "sunglasses": {"x": -0.012, "size": 0.096, "tilt": 0.1}, "touch": [{"box": [-0.09, 0.09, 0.025, 0.14, null, -0.01], "to": "#d9d8d8", "only": ["#5a5654", 38]}, {"box": [-0.13, -0.04, 0.29, 0.345, null, 0.0], "to": "#d9d8d8", "only": ["#2a1c16", 30]}, {"box": [null, null, -0.146, -0.1, 0.0, null], "to": "#41444c", "only": ["#f3c6a4", 45]}]}
