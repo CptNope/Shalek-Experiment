@@ -20,7 +20,7 @@ const bundle = esbuild.buildSync({
 const standalone = process.argv[process.argv.indexOf('--standalone') + 1 || Infinity]
 const picture = name => standalone ? 'data:image/webp;base64,' + asset(name) : 'src/' + name
 const paints = [0, 1, 2, 3, 4].map(i => JSON.stringify('data:image/webp;base64,' + asset('paint-' + i + '.webp'))).join()
-const script = bundle.replace('PAINTS', () => paints).replace(/<\/script/gi, '<\\/script')
+const script = bundle.replace('PAINTS', () => paints).replace('GROUNDSHADE', () => JSON.stringify('data:image/webp;base64,' + asset('shade-ground.webp'))).replace(/<\/script/gi, '<\\/script')
 const html = read('src/viewer.html.in')
   .replace('FONT', font('manrope'))
   .replace('MAPSOURCE', picture('map.webp'))

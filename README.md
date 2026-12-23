@@ -58,6 +58,7 @@ Open `index.html` locally to preview the standalone viewer. GitHub Pages serves 
 - `src/preview.webp` is the blurred picture shown while the map prepares.
 - The ground shader in `src/scene.js` paints the tissue cells on sand and slate. The rounded shelves along each shore are generated beside it.
 - `src/buildings.py` models the campus, the field labs, the pier terminal and the sample stations in the same way. It writes `src/buildings.json` and `src/Buildings.blend`. `src/buildings.mjs` adds the lit windows and clear domes.
+- `src/shade.py` bakes soft shade for the trees, tumour cells, volcano and ground with Blender’s Cycles. It writes `src/shade.json` and `src/shade-ground.webp`. Run `python3 src/shade-export.py <folder>` first to write out the scenery, then `blender --background --python src/shade.py -- <folder> src/shade.json`. Repeat both after adding or moving scenery; the browser console warns when a shape no longer matches.
 - `src/sculpts.json` contains the mesh data used by the viewer. Blender is only needed to regenerate it. Running `blender --background --python src/sculpts.py` with Blender 4.2 overwrites both the mesh data and `src/Island-forms.blend`.
 
 ## Credits

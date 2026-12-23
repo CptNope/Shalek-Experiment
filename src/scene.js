@@ -3,6 +3,7 @@ import {cetacean, sealRoute, fishRoute, rayRoute, swimPose} from './marine-motio
 import {makePace,levels} from './pace.mjs'
 import {makeClock,ease} from './clock.mjs'
 import {lighter,triangles} from './lighter.mjs'
+import shade from './shade.json'
 import {campus,pads} from './buildings.mjs'
 import * as landmark from './landmarks.mjs'
 import * as T from 'three'
@@ -61,6 +62,10 @@ const paints=[PAINTS].map((src,i)=>{
  loading.push(img.decode().then(()=>{map.dispose();map.image=img;map.needsUpdate=true;dirty=true},()=>{}))
  return map
 })
+const groundShade=new Image();groundShade.src=GROUNDSHADE;loading.push(groundShade.decode().then(()=>{
+ poolCtx.resetTransform();poolCtx.globalAlpha=.62;poolCtx.globalCompositeOperation='multiply';poolCtx.drawImage(groundShade,0,0,1536,1152)
+ poolCtx.globalAlpha=1;poolCtx.globalCompositeOperation='source-over';footprintTexture.needsUpdate=true
+},()=>{}))
 const [fieldPaint,dunePaint,leafPaint,stonePaint,dryPaint]=paints
 const shadeWash=new T.MeshLambertMaterial(),leafWash=shadeWash.clone(),rockWash=shadeWash.clone(),scaleWash=shadeWash.clone(),cellWash=shadeWash.clone(),stromaWash=shadeWash.clone(),hotWash=shadeWash.clone(),discWash=shadeWash.clone()
 for(let [m,n] of [[shadeWash,1],[leafWash,2],[rockWash,3],[scaleWash,4],[gloss,5],[cellWash,6],[stromaWash,7],[hotWash,8],[discWash,9]]){
@@ -92,6 +97,13 @@ function poolAt(x,z,w,h,a,opacity,rect=false){
 
 
 const dusk={value:0}
+// Baked shade travels in the red channel of a shape's colour: whole steps of two,
+// fifteen in all, on top of the colour itself. It costs no extra data per corner.
+const HUSH='varying float hush;\n',readHush=`#include <color_vertex>
+ hush=0.;
+ #if defined(USE_COLOR)||defined(USE_INSTANCING_COLOR)
+  hush=floor(vColor.r*.5);vColor.r-=hush*2.;hush/=15.;
+ #endif`
 const palette={tick:{value:0},footprint:{value:footprintTexture},dusk,paperWash:{value:dryPaint},meadow:{value:fieldPaint},beachSand:{value:dunePaint},canopy:{value:leafPaint},slate:{value:stonePaint}}
 const pigmentGL=`uniform sampler2D paperWash,meadow,beachSand,canopy,slate;
 uniform float dusk;
@@ -109,7 +121,7 @@ function bindSurface(mat){
  mat.customProgramCacheKey=()=> 'gouache'+kind
  mat.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,palette);shadowSample(shader)
-  shader.vertexShader='uniform float tick;varying vec3 brushCoords;varying vec3 localGrain;varying float clump;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+  shader.vertexShader=HUSH+'uniform float tick;varying vec3 brushCoords;varying vec3 localGrain;varying float clump;\n'+shader.vertexShader.replace('#include <color_vertex>',readHush).replace('#include <begin_vertex>',`#include <begin_vertex>
    localGrain=position;
    brushCoords=position;clump=.5;
    #ifdef USE_INSTANCING
@@ -137,7 +149,7 @@ function bindSurface(mat){
        transformed.y+=hot*.22*sin(tick*2.3+own*30.);
      #endif
    #endif`.replaceAll('PAINTKIND',String(kind)))
-  shader.fragmentShader=pigmentGL+'\nvarying vec3 brushCoords; varying vec3 localGrain; varying float clump;\n'+shader.fragmentShader
+  shader.fragmentShader=HUSH+pigmentGL+'\nvarying vec3 brushCoords; varying vec3 localGrain; varying float clump;\n'+shader.fragmentShader
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     vec3 pos=brushCoords;
     vec2 uvp=pos.xz+vec2(.393,-.874)*pos.y;
@@ -317,6 +329,15 @@ function bindSurface(mat){
       float clayRed=smoothstep(.24,.414,baseInk.r-baseInk.g)*(1.-smoothstep(.58,.704,baseInk.r));
       painted=mix(painted,baseInk*vec3(1.15,1.037,1.03)*(.8+.167*halfTone+.058*sunTone),clayRed*.92);
     #endif
+    // Shade baked in Blender: cool and deep where little sky is visible.
+    float den=clamp(hush+.12*wash*step(.01,hush),0.,1.);
+    #if PAINTKIND==2
+     painted*=mix(vec3(1.),vec3(.52,.63,.66),den*den);
+    #elif PAINTKIND==6||PAINTKIND==7
+     painted*=mix(vec3(1.),vec3(.3,.28,.52),smoothstep(.12,1.,den));
+    #else
+     painted*=mix(vec3(1.),vec3(.62,.58,.72),den*den);
+    #endif
     float ridge=smoothstep(.564,.848,rim+.39*tooth);
     painted=mix(painted,painted*vec3(.39,.39,.62)+vec3(.014,.019,.042),ridge*edgeGain);
     vec3 coolWash=painted*vec3(.756,.769,.845)+vec3(.029,.019,.036);
@@ -417,6 +438,9 @@ function settle(){
   mesh.castShadow=mesh.receiveShadow=paint!==lit;scene.add(mesh)
   for(const [o] of list){o.removeFromParent();o.geometry.dispose()}
  }
+ // Drop groups that merging left empty, innermost first.
+ const bare=[];scene.traverse(o=>{if(o.isGroup)bare.push(o)})
+ for(const o of bare.reverse())if(!o.children.length&&o.parent)o.removeFromParent()
 }
 // Everything that moves in one piece (cable cars, birds, fish, planes, dragon joints)
 // shares one draw per paint. Each piece keeps its own place in the scene graph.
@@ -746,9 +770,10 @@ const groundPaint=island=>`   float ink=brush(xz*2.4)+.27*brush(xz*6.5);
     tone=mix(tone,edge.x>.5&&edge.y<.5?vec3(.255,.39,.45):vec3(.73,.58,.49),.75*edge.z);
    }
 `
+const groundNear={value:true}
 const landMats=Array.from({length:4},(_,island)=>{
  const mat=new T.MeshLambertMaterial({vertexColors:true})
- mat.customProgramCacheKey=()=> 'atoll'+island+(mat.defines?.SAVED?'s':'')
+ mat.customProgramCacheKey=()=> 'atoll'+island+(mat.defines?.SAVED?'s':'')+(mat.defines?.FINE?'f':'')
  mat.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,palette,mat.userData.saved)
   shader.fragmentShader=pigmentGL+shader.fragmentShader
@@ -757,7 +782,11 @@ const landMats=Array.from({length:4},(_,island)=>{
   uniform sampler2D footprint;
   #ifdef SAVED
   uniform sampler2D ground;uniform vec4 plot;
-  #else
+  #endif
+  #ifdef FINE
+  uniform bool freshGround;
+  #endif
+  #if defined(FINE)||!defined(SAVED)
   ${groundTools}
   #endif
   `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
@@ -769,16 +798,24 @@ const landMats=Array.from({length:4},(_,island)=>{
    vec3 inkBase=paintRGB(diffuseColor.rgb);
    float grain=texture2D(paperWash,xz*.695).r-.5;
    float shelf=smoothstep(.28,.412,atollPos.y);
+   // The best quality keeps both: the saved picture for the whole map, fresh paint up close.
+   vec3 inkTone;float slateSide;
    #ifdef SAVED
-    vec4 saved=texture2D(ground,(xz-plot.xy)/plot.zw*.5+.5);vec3 tone=saved.rgb;float slateSide=saved.a;
-   #else
+    vec4 saved=texture2D(ground,(xz-plot.xy)/plot.zw*.5+.5);inkTone=saved.rgb;slateSide=saved.a;
+   #endif
+   #ifdef FINE
+   if(freshGround)
+   #endif
+   #if defined(FINE)||!defined(SAVED)
+   {
     ${groundPaint(island)}
-    float slateSide=edge.x;
+    inkTone=tone;slateSide=edge.x;
+   }
    #endif
    if(${island}==0)shelf*=smoothstep(.32,.456,atollPos.y);
    if(${island}==2)inkBase=mix(vec3(.19,.181,.298),texture2D(slate,xz*.171).rgb,.24);
    if(${island}==3)inkBase=mix(inkBase,vec3(.174,.205,.334),slateSide);
-   vec3 dry=mix(inkBase,tone,shelf*.984);
+   vec3 dry=mix(inkBase,inkTone,shelf*.984);
    dry*=1.+grain*.118;
    diffuseColor.rgb=srgbInk(dry);
 
@@ -1288,7 +1325,7 @@ function slope(a,t){
  const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setAttribute('color',new T.Float32BufferAttribute(col,3))
  geo.setIndex(ix);geo.computeVertexNormals()
  const skin=rockWash.clone();skin.vertexColors=true;skin.side=T.DoubleSide
- const cone3d=new T.Mesh(geo,skin);cone3d.castShadow=cone3d.receiveShadow=true;scene.add(cone3d)
+ const cone3d=new T.Mesh(geo,skin);cone3d.name='cone';cone3d.castShadow=cone3d.receiveShadow=true;scene.add(cone3d)
 }
 strip((a,k)=>k?[10.715+.9*cos(a),5.516,-5.118+.42*sin(a)]:slope(a,0),96,0xff5608)
 cyl(10.715,5.524,-5.118,1.02,.043,0xffdc34,lit).scale.z=.46
@@ -2775,7 +2812,7 @@ function frame(now){
  p.firstElementChild.style.translate=left<110?'70px':left>W-110?'-70px':'0'
  })
 
- gfx.shadowMap.autoUpdate=false;gfx.shadowMap.needsUpdate=shadowTime<-1e8||now-shadowTime>(steady&&software?128:pace.now.shadow);if(gfx.shadowMap.needsUpdate)shadowTime=now;renderPlate(2*w)
+ gfx.shadowMap.autoUpdate=false;gfx.shadowMap.needsUpdate=shadowTime<-1e8||now-shadowTime>(steady&&software?128:pace.now.shadow);if(gfx.shadowMap.needsUpdate)shadowTime=now;groundNear.value=!pace.level&&canvas.width/(2*w)>75;renderPlate(2*w)
 }
 settle();thin();if(pace.level)applyPace()
 scene.traverse(o=>{ // skip shadows a pixel or two wide, and small ones cast on open water
@@ -2784,11 +2821,23 @@ scene.traverse(o=>{ // skip shadows a pixel or two wide, and small ones cast on 
  const r=o.geometry.boundingSphere.radius*o.matrixWorld.getMaxScaleOnAxis(),x=o.matrixWorld.elements[12],z=o.matrixWorld.elements[14]
  if(r<.11||r<.6&&[0,1,2,3].every(id=>insideLand(id,x,z)>1.2))o.castShadow=false
 })
+// Still scenery, in a fixed order, so that shade baked in Blender finds its owner.
+const stills=[]
+scene.traverse(o=>{if(o.isMesh&&!o.isBatchedMesh&&!movers.includes(o)&&o.parent===scene&&o.material.isMeshLambertMaterial&&!o.material.transparent&&!o.userData.far)stills.push(o)})
+stills.forEach((o,i)=>{
+ const code=shade[i],ink=o.isInstancedMesh?o.instanceColor:o.geometry.attributes.color
+ if(!code||!ink||code.length!==ink.count){if(code)console.warn('Baked shade is out of date. Run src/shade.py.',i);return}
+ for(let k=0;k<code.length;k++)ink.setX(k,min(1,ink.getX(k))+2*parseInt(code[k],16))
+ ink.needsUpdate=true
+})
+// Flat see-through paint needs one pass. Drawing back then front would also
+// make three.js check the material again twice in every frame.
+scene.traverse(o=>{if(o.isMesh&&o.material.transparent&&o.material.side===T.DoubleSide)o.material.forceSinglePass=true})
 enlist()
 // Lighter modes paint the ground and the coastline once, then reuse the pictures.
-let saved=false
+let savedGround=false,savedCoast=false
 function savePaint(){
- if(saved)return;saved=true
+ if(savedGround&&(savedCoast||!pace.level))return
  const was=gfx.getRenderTarget(),quad=new T.Mesh(new T.PlaneGeometry(2,2)),stage=new T.Scene();quad.frustumCulled=false;stage.add(quad)
  const print=(w,h,fragmentShader,values)=>{
   const target=new T.WebGLRenderTarget(w,h,{depthBuffer:false,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
@@ -2797,15 +2846,17 @@ function savePaint(){
    vertexShader:'varying vec2 at;void main(){at=position.xy;gl_Position=vec4(position.xy,0.,1.);}'})
   gfx.setRenderTarget(target);gfx.render(stage,view2D);quad.material.dispose();return target.texture
  }
- landMats.forEach((mat,id)=>{
+ if(!savedGround)landMats.forEach((mat,id)=>{
   const [x,z,w,d]=isles[id],plot={value:new T.Vector4(x,z,w*1.3,d*1.3)}
   const ground={value:print(pace.level>2?1024:2048,pace.level>2?1024:2048,pigmentGL+groundTools+`varying vec2 at;uniform vec4 plot;
    void main(){vec2 xz=plot.xy+at*plot.zw;${groundPaint(id)} gl_FragColor=vec4(tone,edge.x);}`,{...palette,plot})}
-  mat.userData.saved={ground,plot};mat.defines={...mat.defines,SAVED:''};mat.needsUpdate=true
+  mat.userData.saved={ground,plot,freshGround:groundNear};mat.defines={...mat.defines,SAVED:'',...(pace.level?{}:{FINE:''})};mat.needsUpdate=true
  })
- uniforms.coastMap.value=print(1024,768,`varying vec2 at;uniform sampler2D outline;uniform vec4 isles[9],sea;
+ savedGround=true
+ // The best quality keeps drawing the shoreline afresh, so its foam stays crisp.
+ if(pace.level&&!savedCoast){savedCoast=true;uniforms.coastMap.value=print(1024,768,`varying vec2 at;uniform sampler2D outline;uniform vec4 isles[9],sea;
   void main(){vec2 p=sea.xy+at*sea.zw;${coastLoop} gl_FragColor=vec4((dist+1.)*.25,nearest==0.?1.:0.,0.,1.);}`,uniforms)
- ocean.material.defines={SAVED:''};ocean.material.needsUpdate=true
+ ocean.material.defines={SAVED:''};ocean.material.needsUpdate=true}
  gfx.setRenderTarget(was)
 }
 // Prepare the paint programs in the background while the preview picture shows.
@@ -2813,7 +2864,7 @@ function savePaint(){
  const begin=()=>{if(begin.done)return;begin.done=true;clock.resume(performance.now());requestAnimationFrame(frame)}
  detail(true)
  const ready=Promise.all(loading).then(()=>{
-  if(pace.level)savePaint()
+  savePaint()
   gfx.setRenderTarget(sheet);const done=gfx.compileAsync(scene,cam);gfx.setRenderTarget(null);return done
  })
  ready.then(begin,begin);setTimeout(begin,6000)
