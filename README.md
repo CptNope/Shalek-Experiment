@@ -1,6 +1,6 @@
 # Shalek Islands
 
-[Compare the portraits](https://cptnope.github.io/Shalek-Experiment/#portraits) · [Meet the team in 3D](https://cptnope.github.io/Shalek-Experiment/#team) · [Explore the islands](https://cptnope.github.io/Shalek-Experiment/) · [Compare with the illustration](https://cptnope.github.io/Shalek-Experiment/#compare)
+[Compare the portraits](https://cptnope.github.io/Shalek-Experiment/#portraits) · [Meet the team in 3D](https://cptnope.github.io/Shalek-Experiment/#team) · [Explore the islands](https://cptnope.github.io/Shalek-Experiment/) · [Compare with the illustration](https://cptnope.github.io/Shalek-Experiment/#compare) · [Performance report](https://cptnope.github.io/Shalek-Experiment/performance.html)
 
 An interactive Three.js interpretation of the [Shalek Lab homepage](https://shaleklab.com/). Follow either dragon, switch between daylight and night, or zoom in on the orcas, seals, dolphins and schooling fish. Use a browser with WebGL 2 and hardware acceleration for best performance.
 

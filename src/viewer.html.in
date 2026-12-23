@@ -29,9 +29,9 @@ small{display:block;margin-top:4px;font-size:10.5px;letter-spacing:1.14px;font-w
 .pin:hover span,.pin:focus-visible span{display:block}
 nav,article{position:fixed;background:white;border-radius:21px;padding:20px;max-width:calc(100vw - 2 * var(--pad))}
 nav{right:var(--pad);top:calc(var(--pad) + 56px);width:340px;padding:11px;max-height:calc(100dvh - 120px);overflow:auto;z-index:5}
-nav button{width:100%;border-radius:12px;justify-content:flex-start;text-align:left;height:auto;padding:10px;font-weight:700;gap:13px}
+nav button,nav a{width:100%;border-radius:12px;justify-content:flex-start;text-align:left;height:auto;padding:10px;font-weight:700;gap:13px}
 nav b{border-radius:100%;background:#edf5f9;width:30px;flex:none;text-align:center;line-height:30px}
-nav button:last-child{border-top:1px solid #dae6ed;border-radius:0;padding-top:14px;margin-top:4px}
+nav a{display:flex;align-items:center;color:inherit;text-decoration:none}nav a:hover{background:#e2f5ff}nav .rule{border-top:1px solid #dae6ed;border-radius:0;padding-top:14px;margin-top:4px}
 article{bottom:calc(var(--pad) + 68px);left:var(--pad);width:318px;padding:24px}
 article button{position:absolute;right:10px;top:10px}
 article b{color:#46748e;font-size:12px}h1{margin:12px 0 8px;font-size:23px;line-height:1.18;letter-spacing:-.7px}p{line-height:1.55;color:#4b6171;margin:8px 0 17px}a{display:inline-flex;gap:6px;font-weight:800;text-decoration:none;align-items:center;color:#026992}a:hover{text-decoration:underline}

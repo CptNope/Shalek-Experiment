@@ -2360,7 +2360,8 @@ locations.forEach(([label,x,y,z],i)=>{
  menu.append(b);$('pins').append(pin);pins.push(pin)
  b.onclick=pin.onclick=()=>visit(i)
 })
-const toggle=document.createElement('button');menu.append(toggle)
+const toggle=document.createElement('button');toggle.className='rule';menu.append(toggle)
+const report=document.createElement('a');report.href='https://cptnope.github.io/Shalek-Experiment/performance.html';report.innerHTML=icon('M4 20V11m8 9V4m8 16v-6')+'Performance report';menu.append(report)
 function markers(){toggle.innerHTML=icon('M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0')+(labels?'Hide':'Show')+' map markers';$('pins').hidden=!labels||sel>=0||following>=0}
 toggle.onclick=()=>{dirty=true;labels=!labels;markers();showMenu(false)};markers()
 function followUI(){
