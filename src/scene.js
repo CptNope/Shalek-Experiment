@@ -20,12 +20,14 @@ let warm=false
 let posing=false // one portrait is cheap to draw, so it stays sharp
 const steady=location.hash.includes('best')
 const modest=(navigator.deviceMemory||8)<=4||(navigator.hardwareConcurrency||8)<=4||matchMedia('(pointer:coarse)').matches
-const pace=makePace({start:steady?0:software?4:location.hash==='#lite'?2:modest?1:0}),density=()=>min(2,devicePixelRatio,2050/W,sqrt(2450000/(W*H)))*max(pace.now.scale,posing?.6:0)**.5
+const pace=makePace({start:steady?0:location.hash.includes('lite')?2:software?4:modest?1:0}),density=()=>min(2,devicePixelRatio,2050/W,sqrt(2450000/(W*H)))*max(pace.now.scale,posing?.6:0)**.5
 function applyPace(){
  const {samples,map}=pace.now
  sheet.dispose();sheet.samples=min(samples,gfx.capabilities.maxSamples)
  if(sun.shadow.mapSize.x!==map){sun.shadow.mapSize.setScalar(map);sun.shadow.map?.dispose();sun.shadow.map=null}
+ for(const map of paints)if(map.anisotropy>1&&pace.level>1){map.anisotropy=1;map.needsUpdate=true}
  gfx.setPixelRatio(density());gfx.setSize(W,H);dirty=true;shadowTime=-1e4
+ if(warm&&pace.level)savePaint()
 }
 // Checking each program in turn forces the browser to compile them one by one.
 gfx.debug.checkShaderErrors=steady
@@ -36,7 +38,7 @@ sun.position.set(-10,29,7)
 Object.assign(sun.shadow.camera,{left:-20,right:20,top:18,bottom:-18,near:.5,far:70})
 sun.shadow.mapSize.setScalar(software?1024:1536); sun.shadow.normalBias=.028;sun.shadow.bias=-.00024;sun.castShadow=true
 scene.add(sun,hemi)
-const clay=new T.MeshStandardMaterial({roughness:.935}), gloss=new T.MeshStandardMaterial({roughness:.83}),lit=new T.MeshBasicMaterial(),windows=new T.MeshStandardMaterial({roughness:.2}),materials=[clay,gloss,lit,windows],parts=new Map,update=[]
+const clay=new T.MeshLambertMaterial(), gloss=new T.MeshLambertMaterial(),lit=new T.MeshBasicMaterial(),windows=new T.MeshLambertMaterial(),materials=[clay,gloss,lit,windows],parts=new Map,update=[]
 import shapes from './sculpts.json'
 const forms={}
 for(const [key,{v,i}] of Object.entries(shapes)){
@@ -56,7 +58,7 @@ const paints=[PAINTS].map((src,i)=>{
  return map
 })
 const [fieldPaint,dunePaint,leafPaint,stonePaint,dryPaint]=paints
-const shadeWash=new T.MeshStandardMaterial({roughness:.98}),leafWash=shadeWash.clone(),rockWash=shadeWash.clone(),scaleWash=shadeWash.clone(),cellWash=shadeWash.clone(),stromaWash=shadeWash.clone(),hotWash=shadeWash.clone(),discWash=shadeWash.clone()
+const shadeWash=new T.MeshLambertMaterial(),leafWash=shadeWash.clone(),rockWash=shadeWash.clone(),scaleWash=shadeWash.clone(),cellWash=shadeWash.clone(),stromaWash=shadeWash.clone(),hotWash=shadeWash.clone(),discWash=shadeWash.clone()
 for(let [m,n] of [[shadeWash,1],[leafWash,2],[rockWash,3],[scaleWash,4],[gloss,5],[cellWash,6],[stromaWash,7],[hotWash,8],[discWash,9]]){
  m.userData.wash=n
  if(!materials.includes(m))materials.push(m)
@@ -158,7 +160,7 @@ function bindSurface(mat){
       float dab=leaf.g-.42;
       float own=fract(sin(dot(floor(pos.xz*1.4+.3*wash),vec2(12.9,78.2)))*43758.5);
       float lit3=lightVal+.75*dab-.05;
-      float bright=clamp(smoothstep(.3,.66,baseInk.g)*.62+.62*own-.2,0.,1.);
+      float bright=clamp(smoothstep(.3,.66,baseInk.g)*.62+.62*own-.2-(pos.x>.9&&pos.z<.1&&pos.x<6.?.34:0.),0.,1.);
       vec3 foot=mix(vec3(.075,.225,.19),vec3(.165,.35,.185),bright);
       vec3 mid=mix(vec3(.15,.335,.2),vec3(.4,.57,.19),bright);
       vec3 cap=mix(vec3(.31,.485,.2),vec3(.71,.81,.28),bright);
@@ -421,7 +423,7 @@ function enlist(){
   const {material,castShadow,receiveShadow}=parts[0],shared=[...tinted.values()].includes(material)
   let nv=0,ni=0;for(const {geometry:g} of parts){nv+=g.attributes.position.count;ni+=g.index.count}
   const paint=shared?material.clone():material
-  if(shared){if(material.emissive)paint.emissive=material.emissive;if(paint.isMeshStandardMaterial)bindSurface(paint)}
+  if(shared){if(material.emissive)paint.emissive=material.emissive;if(paint.isMeshLambertMaterial)bindSurface(paint)}
   const mesh=new T.BatchedMesh(parts.length,nv,ni,paint)
   mesh.frustumCulled=false;mesh.sortObjects=false;mesh.castShadow=castShadow;mesh.receiveShadow=receiveShadow
   for(const o of parts){mesh.setMatrixAt(mesh.addInstance(mesh.addGeometry(o.geometry)),o.matrixWorld);o.isMesh=false;o.material=null}
@@ -442,8 +444,18 @@ function thin(){
 }
 let light3d=null
 function detail(far){
- if(far===light3d)return
- light3d=far;for(const [mesh,near,low] of lod)mesh.geometry=far?low:near
+ const tiny=far&&pace.level>=4,want=tiny?2:far?1:0
+ if(want===light3d)return
+ light3d=want
+ if(tiny)rough()
+ for(const l of lod)l[0].geometry=l[tiny&&l[3]?3:far?2:1]
+}
+// The lightest mode draws a very small picture. Details under a pixel are
+// folded together here, the first time that mode is needed.
+function rough(){
+ if(rough.done)return;rough.done=true
+ const made=new Map
+ for(const l of lod){if(!made.has(l[1]))made.set(l[1],lighter(l[1],.8,.4));if(triangles(made.get(l[1]))>7)l[3]=made.get(l[1])}
 }
 function pack(g){
  for(let m of materials){
@@ -529,22 +541,29 @@ function insideLand(id,x,z){
  return hypot(s,t)/coast(Math.atan2(t,s),id)
 }
 
-const uniforms={outline:{value:profileTexture},paperWash:palette.paperWash,t:{value:0},dark:{value:0},isles:{value:isles.map(i=>new T.Vector4(...i))}}
-const ocean=new T.Mesh(new T.PlaneGeometry(280,280),new T.ShaderMaterial({uniforms,
-vertexShader:`varying vec2 p;
-void main(){vec4 pos=modelMatrix*vec4(position,1.);p=pos.xz;gl_Position=projectionMatrix*viewMatrix*pos;}`,
-fragmentShader:`varying vec2 p;
-uniform sampler2D paperWash;uniform sampler2D outline;uniform vec4 isles[9];uniform float t,dark;
-float hash(vec2 q){vec3 p3=fract(vec3(q.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
-float noise(vec2 q){vec2 i=floor(q),f=fract(q); f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
-void main(){
- float dist=30.,nearest=-1.;
+const coastLoop=` float dist=30.,nearest=-1.;
  for(int i=0;i<9;i++){
  vec4 b=isles[i];vec2 q=(p-b.xy)/b.zw;float r=length(q);
  if(r<1.+7./b.z){
  float a=atan(q.y,q.x),k=float(i);
  float edge=1.+.065*sin(3.*a+k)+.048*cos(5.*a-k)+.033*sin(9.*a+2.*k)+.017*sin(16.*a+k);
  if(i<4)edge=.34+texture2D(outline,vec2(a/6.2831853+.5/512.,(k+.5)*.25)).r*(255./195.); float gap=(r-edge)*b.w;if(gap<dist){dist=gap;nearest=k;}}}
+`
+const uniforms={coastMap:{value:null},sea:{value:new T.Vector4(0,0,20,15)},outline:{value:profileTexture},paperWash:palette.paperWash,t:{value:0},dark:{value:0},isles:{value:isles.map(i=>new T.Vector4(...i))}}
+const ocean=new T.Mesh(new T.PlaneGeometry(280,280),new T.ShaderMaterial({uniforms,
+vertexShader:`varying vec2 p;
+void main(){vec4 pos=modelMatrix*vec4(position,1.);p=pos.xz;gl_Position=projectionMatrix*viewMatrix*pos;}`,
+fragmentShader:`varying vec2 p;
+uniform sampler2D paperWash,outline,coastMap;uniform vec4 isles[9],sea;uniform float t,dark;
+float hash(vec2 q){vec3 p3=fract(vec3(q.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+float noise(vec2 q){vec2 i=floor(q),f=fract(q); f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
+void main(){
+ #ifdef SAVED
+ vec4 shore=texture2D(coastMap,(p-sea.xy)/sea.zw*.5+.5);
+ float dist=shore.r*4.-1.,nearest=shore.g>.5?0.:-1.;
+ if(abs(p.x-sea.x)>sea.z||abs(p.y-sea.y)>sea.w)dist=30.;
+ #else
+ ${coastLoop} #endif
  float u=t*.258;
  float n=noise(p*.68+u*.1), h=noise(p*1.44-u*.17);
  float w=noise(p*vec2(1.8,5.)+vec2(.3,u));
@@ -592,16 +611,7 @@ void main(){
  gl_FragColor=sRGBTransferEOTF(vec4(c,1.));}`}))
 ocean.rotation.x=-PI/2;scene.add(ocean)
 // Mottled sand, volcanic rock and the blue cellular tissue on the west coast.
-const landMats=Array.from({length:4},(_,island)=>{
- const mat=new T.MeshStandardMaterial({vertexColors:true,roughness:1})
- mat.customProgramCacheKey=()=> 'atoll'+island
- mat.onBeforeCompile=shader=>{
-  Object.assign(shader.uniforms,palette)
-  shader.fragmentShader=pigmentGL+shader.fragmentShader
-  shader.vertexShader='varying vec3 atollPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n atollPos=position;')
-  shader.fragmentShader=`varying vec3 atollPos;
-  uniform sampler2D footprint;
-  float randAt(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
+const groundTools=`  float randAt(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
   float brush(vec2 p){
     vec2 g=floor(p),uv=fract(p);uv=uv*uv*(3.-2.*uv);
     return mix(mix(randAt(g),randAt(g+vec2(1,0)),uv.x),mix(randAt(g+vec2(0,1)),randAt(g+1.),uv.x),uv.y);
@@ -652,21 +662,14 @@ const landMats=Array.from({length:4},(_,island)=>{
    }
    return best;
   }
-  `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
-   vec2 xz=atollPos.xz;
-   if(${island}==0&&atollPos.y>.3){
-    vec2 basin=(xz-vec2(3.42,.06))/vec2(1.02,.86);float turn=atan(basin.y,basin.x);
-    if(length(basin)<1.+.06*sin(3.*turn)+.04*cos(5.*turn))discard;
-   }
-   float ink=brush(xz*2.4)+.27*brush(xz*6.5);
+`
+// The colour of the ground at xz. It never changes, so lighter modes paint it once.
+const groundPaint=island=>`   float ink=brush(xz*2.4)+.27*brush(xz*6.5);
    float wet=brush(xz*1.28);
    vec2 place=xz+.087*vec2(wet,ink);
    vec3 sandTone=texture2D(beachSand,place*.181).rgb;
    vec3 grassTone=texture2D(meadow,place*.169).rgb;
    vec3 stoneTone=texture2D(slate,place*.171).rgb;
-   vec3 inkBase=paintRGB(diffuseColor.rgb);
-   float grain=texture2D(paperWash,place*.695).r-.5;
-   float shelf=smoothstep(.28,.412,atollPos.y);
    vec3 tone=sandTone;vec4 edge=vec4(0.);
    if(${island}==0){
      float beach=length((xz+vec2(4.09,1.87))*vec2(.424,.567))-.31*ink;
@@ -686,16 +689,13 @@ const landMats=Array.from({length:4},(_,island)=>{
      tone=mix(tone,vec3(.675,.445,.345),(1.-smoothstep(.12,.135,bankAt+.05*sin(xz.x*9.+xz.y*5.)))*.85);
      vec2 p=(xz-vec2(-1.765,6.39))*vec2(.78,1.09);
      tone=mix(tone,stoneTone,1.-smoothstep(.73,.82,length(p)-.246*ink));
-     shelf*=smoothstep(.32,.456,atollPos.y);
    }
    if(${island}==2){
      tone=mix(stoneTone,vec3(.267,.389,.434),.23);
-     inkBase=mix(vec3(.19,.181,.298),stoneTone,.24);
    }
    if(${island}==3){
      edge=border(xz);float east=1.-edge.x;
      tone=mix(stoneTone+vec3(.042,.056,.037),sandTone,east);
-     inkBase=mix(vec3(.174,.205,.334),inkBase,east);
    }
    if(${island}==1||${island}==3)tone*=vec3(.994,.998,1.016);
    // Two sizes of cell overlap, as they do in the drawing.
@@ -717,6 +717,39 @@ const landMats=Array.from({length:4},(_,island)=>{
     tone*=1.+.1*edge.w*edge.x*(1.-edge.y);
     tone=mix(tone,edge.x>.5&&edge.y<.5?vec3(.255,.39,.45):vec3(.73,.58,.49),.75*edge.z);
    }
+`
+const landMats=Array.from({length:4},(_,island)=>{
+ const mat=new T.MeshLambertMaterial({vertexColors:true})
+ mat.customProgramCacheKey=()=> 'atoll'+island+(mat.defines?.SAVED?'s':'')
+ mat.onBeforeCompile=shader=>{
+  Object.assign(shader.uniforms,palette,mat.userData.saved)
+  shader.fragmentShader=pigmentGL+shader.fragmentShader
+  shader.vertexShader='varying vec3 atollPos;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n atollPos=position;')
+  shader.fragmentShader=`varying vec3 atollPos;
+  uniform sampler2D footprint;
+  #ifdef SAVED
+  uniform sampler2D ground;uniform vec4 plot;
+  #else
+  ${groundTools}
+  #endif
+  `+shader.fragmentShader.replace('#include <color_fragment>',`#include <color_fragment>
+   vec2 xz=atollPos.xz;
+   if(${island}==0&&atollPos.y>.3){
+    vec2 basin=(xz-vec2(3.42,.06))/vec2(1.02,.86);float turn=atan(basin.y,basin.x);
+    if(length(basin)<1.+.06*sin(3.*turn)+.04*cos(5.*turn))discard;
+   }
+   vec3 inkBase=paintRGB(diffuseColor.rgb);
+   float grain=texture2D(paperWash,xz*.695).r-.5;
+   float shelf=smoothstep(.28,.412,atollPos.y);
+   #ifdef SAVED
+    vec4 saved=texture2D(ground,(xz-plot.xy)/plot.zw*.5+.5);vec3 tone=saved.rgb;float slateSide=saved.a;
+   #else
+    ${groundPaint(island)}
+    float slateSide=edge.x;
+   #endif
+   if(${island}==0)shelf*=smoothstep(.32,.456,atollPos.y);
+   if(${island}==2)inkBase=mix(vec3(.19,.181,.298),texture2D(slate,xz*.171).rgb,.24);
+   if(${island}==3)inkBase=mix(inkBase,vec3(.174,.205,.334),slateSide);
    vec3 dry=mix(inkBase,tone,shelf*.984);
    dry*=1.+grain*.118;
    diffuseColor.rgb=srgbInk(dry);
@@ -875,8 +908,11 @@ for(let i=0;i<650;i++){
  for(let i=0;i<420;i++){
   const x=1.7+3.7*((i*.7549)%1),z=-4.5+3.5*((i*.5698)%1)
   if(near(x,z,edge)<.42||near(x,z,spur)<.36||!free(x,z,.27)||toRiver(x,z)<.5||inPool(x,z)<1.4||insideLand(0,x,z)>.86)continue
-  if(x<3.15-(z+4.3)*.62||hypot(x-1.8,(z+.75)*.9)<.95||planted.some(([a,b])=>hypot(a-x,b-z)<.3))continue
-  planted.push([x,z]);tree(x,z,.36+.2*((i*.381)%1))
+  if(x<3.15-(z+4.3)*.62||hypot(x-1.8,(z+.75)*.9)<.95||planted.some(([a,b])=>hypot(a-x,(b-z)*1.2)<.24))continue
+  planted.push([x,z])
+  const k=.46+.24*((i*.381)%1),c=[0x1d5a50,0x29573e,0x276558,0x385f32,0x1f4f4d,0x54732e][i%6]
+  poolAt(x,z,.3*k,.28*k,x,.3)
+  obj(forms.Canopy,c,x,.478+k*.301,z,k*.424,k*.488,k*.43,leafWash).rotation.y=i
  }
  seed=keep // keeps the scenery that follows in place
 }
@@ -1024,7 +1060,7 @@ campus(scene,{clay,windows,cellWash,dusk})
  const c=cn.getContext('2d');c.fillStyle='#1d2c9c';c.fillRect(0,0,256,256)
  const map=new T.CanvasTexture(cn);map.colorSpace=T.SRGBColorSpace;map.anisotropy=8
  const mark=new Image();mark.onload=()=>{c.drawImage(mark,238,0,357,403,32,20,192,216);map.needsUpdate=true;dirty=true};mark.src=document.querySelector('#logo img').src
- const face=new T.MeshStandardMaterial({map,roughness:1}),edge=new T.MeshStandardMaterial({color:0x14206f,roughness:1})
+ const face=new T.MeshLambertMaterial({map}),edge=new T.MeshLambertMaterial({color:0x14206f})
  const sign=new T.Mesh(new T.BoxGeometry(.5,.5,.045),[edge,edge,edge,edge,face,face])
  sign.position.set(x,1.25,z+.02);sign.castShadow=true;scene.add(sign)
  update.push(t=>{sign.rotation.set(-.62*pitch,yaw,.012*sin(t*1.3),'YXZ')})
@@ -2170,7 +2206,7 @@ finish()
 const bound=new Set
 scene.traverse(o=>{
  const m=o.material
- if(o.isMesh&&m.isMeshStandardMaterial&&!landMats.includes(m)&&!bound.has(m)){bound.add(m);bindSurface(m)}
+ if(o.isMesh&&m.isMeshLambertMaterial&&!landMats.includes(m)&&!bound.has(m)){bound.add(m);bindSurface(m)}
 })
 const team=makeTeam(scene,dryPaint)
 for(const member of team.all)if(member.id!==37)poolAt(member.x,member.z,.111,.079,member.facing,.57)
@@ -2482,6 +2518,7 @@ onkeydown=e=>{
   if(e.key===' '){e.preventDefault();$('posePlay').click()}
   return
  }
+ if(e.key.toLowerCase()==='f'&&!e.ctrlKey&&!e.metaKey)showSpeed()
  if(study<0&&e.key.toLowerCase()==='t')portraitOf(team.groups[sel<0?0:sel][0])
  if(study>=0){
    if(e.key==='Escape'||e.key.toLowerCase()==='c')leaveStudy()
@@ -2564,11 +2601,28 @@ canvas.addEventListener('webglcontextrestored',()=>{
  gfx.shadowMap.enabled=true;gfx.shadowMap.type=T.PCFSoftShadowMap
 })
 addEventListener("resize",()=>dirty=true)
+// Press F, or add #speed to the address, to see how the map is running.
+const meter={on:false,frames:0,since:0}
+function showSpeed(on=!meter.on){
+ meter.on=on;meter.frames=0;meter.since=performance.now();$('speed').hidden=!on;$('speed').textContent='Measuring…'
+ gfx.info.autoReset=!on
+}
+function readSpeed(now){
+ meter.frames++;const span=now-meter.since
+ if(span>=1000){
+  const {triangles,calls}=gfx.info.render
+  $('speed').textContent=(meter.frames*1000/span).toFixed(span/meter.frames>100?1:0)+' fps · '+(steady?'full quality (held)':['full quality','high quality','medium quality','light quality','lightest quality'][pace.level])+' · '+canvas.width+'×'+canvas.height+' · '+(triangles/1e6).toFixed(1)+'M triangles · '+calls+' draws'
+  meter.frames=0;meter.since=now
+ }
+ gfx.info.reset()
+}
+if(location.hash.includes('speed'))showSpeed(true)
 function frame(now){
  requestAnimationFrame(frame)
  if(contextLost||clock.early(now))return
  const ms=clock.tick(now,paused),dt=clock.step;time=clock.time
  if(!steady&&!paused&&warm&&pace.sample(ms))applyPace()
+ if(meter.on)readSpeed(now)
  if(posing!==!!selectedPerson){posing=!posing;gfx.setPixelRatio(density());gfx.setSize(W,H);dirty=true}
  if(selectedPerson){
   if(paused&&!dirty&&abs(portraitZoom-portraitTarget)<.001)return
@@ -2604,7 +2658,7 @@ function frame(now){
  detail(zoom<1.75||pace.level>=3)
  // People keep moving every frame up close; from far away slower devices refresh them less often.
  // The gap is in milliseconds, so it means the same thing on every screen.
- if(zoom>1.75||now-teamTime>[0,30,60,95,130][pace.level]){teamTime=now;team.draw(time,null,aim,w*2,max(1,H/W/.66))}
+ if(zoom>1.75||now-teamTime>[0,30,60,95,130][pace.level]){teamTime=now;team.draw(time,null,aim,w*2,max(1,H/W/.66),pace.level>=4)}
  scene.updateMatrixWorld()
  for(const {mesh,parts} of crews)for(let i=0;i<parts.length;i++){
   let seen=true;for(let p=parts[i];p&&seen;p=p.parent)seen=p.visible
@@ -2649,11 +2703,36 @@ scene.traverse(o=>{ // skip shadows a pixel or two wide, and small ones cast on 
  if(r<.11||r<.6&&[0,1,2,3].every(id=>insideLand(id,x,z)>1.2))o.castShadow=false
 })
 enlist()
+// Lighter modes paint the ground and the coastline once, then reuse the pictures.
+let saved=false
+function savePaint(){
+ if(saved)return;saved=true
+ const was=gfx.getRenderTarget(),quad=new T.Mesh(new T.PlaneGeometry(2,2)),stage=new T.Scene();quad.frustumCulled=false;stage.add(quad)
+ const print=(w,h,fragmentShader,values)=>{
+  const target=new T.WebGLRenderTarget(w,h,{depthBuffer:false,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+  target.texture.wrapS=target.texture.wrapT=T.ClampToEdgeWrapping
+  quad.material=new T.ShaderMaterial({uniforms:values,depthTest:false,depthWrite:false,blending:T.NoBlending,fragmentShader,
+   vertexShader:'varying vec2 at;void main(){at=position.xy;gl_Position=vec4(position.xy,0.,1.);}'})
+  gfx.setRenderTarget(target);gfx.render(stage,view2D);quad.material.dispose();return target.texture
+ }
+ landMats.forEach((mat,id)=>{
+  const [x,z,w,d]=isles[id],plot={value:new T.Vector4(x,z,w*1.3,d*1.3)}
+  const ground={value:print(pace.level>2?1024:2048,pace.level>2?1024:2048,pigmentGL+groundTools+`varying vec2 at;uniform vec4 plot;
+   void main(){vec2 xz=plot.xy+at*plot.zw;${groundPaint(id)} gl_FragColor=vec4(tone,edge.x);}`,{...palette,plot})}
+  mat.userData.saved={ground,plot};mat.defines={...mat.defines,SAVED:''};mat.needsUpdate=true
+ })
+ uniforms.coastMap.value=print(1024,768,`varying vec2 at;uniform sampler2D outline;uniform vec4 isles[9],sea;
+  void main(){vec2 p=sea.xy+at*sea.zw;${coastLoop} gl_FragColor=vec4((dist+1.)*.25,nearest==0.?1.:0.,0.,1.);}`,uniforms)
+ ocean.material.defines={SAVED:''};ocean.material.needsUpdate=true
+ gfx.setRenderTarget(was)
+}
 // Prepare the paint programs in the background while the preview picture shows.
 {
  const begin=()=>{if(begin.done)return;begin.done=true;clock.resume(performance.now());requestAnimationFrame(frame)}
- detail(true);gfx.setRenderTarget(sheet)
- const ready=Promise.all([Promise.all(loading),gfx.compileAsync(scene,cam)])
- gfx.setRenderTarget(null)
+ detail(true)
+ const ready=Promise.all(loading).then(()=>{
+  if(pace.level)savePaint()
+  gfx.setRenderTarget(sheet);const done=gfx.compileAsync(scene,cam);gfx.setRenderTarget(null);return done
+ })
  ready.then(begin,begin);setTimeout(begin,6000)
 }

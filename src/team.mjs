@@ -701,7 +701,7 @@ export function makeTeam(scene,paper=null){
  const edge=new T.DirectionalLight(0xffdbc1,1.13)
  edge.position.set(3,1,-4)
  studio.add(new T.HemisphereLight(0xfff8eb,0xd1ddff,1.61),lamp,edge)
- const material=new T.MeshStandardMaterial({roughness:1})
+ const material=new T.MeshLambertMaterial()
  material.onBeforeCompile=shader=>{
   // The coordinates stay on the mesh as the character or camera turns.
   shader.uniforms.paperWash={value:paper}
@@ -840,7 +840,7 @@ export function makeTeam(scene,paper=null){
  const plinth=new T.Group()
  studio.add(plinth)
  for(let i=0;i<3;i++){
-  const pad=new T.Mesh(new T.CylinderGeometry(.868-i*.008,.866,.045,80),new T.MeshStandardMaterial({color:[0x317486,0xf2ae54,0xffedc4][i]}))
+  const pad=new T.Mesh(new T.CylinderGeometry(.868-i*.008,.866,.045,80),new T.MeshLambertMaterial({color:[0x317486,0xf2ae54,0xffedc4][i]}))
   pad.receiveShadow=true
   pad.position.y=-.115+i*.045
   plinth.add(pad)
@@ -849,7 +849,7 @@ export function makeTeam(scene,paper=null){
  shade.scale.set(.379,.208,1);shade.rotation.x=-PI/2;shade.position.set(.044,.001,-.029)
  plinth.add(shade)
 
- function draw(time,selected,focus,width,tall=1){
+ function draw(time,selected,focus,width,tall=1,tiny=false){
   const pools=selected?large:map
   for(const mesh of Object.values(pools))mesh.count=0
   for(const actor of selected?[selected]:all){
@@ -859,6 +859,8 @@ export function makeTeam(scene,paper=null){
    actor.animate(time,!!selected)
    if(actor.id===37&&!selected)runShade.position.copy(actor.root.position).y+=.006
    for(const p of actor.pieces){
+    // In the lightest mode, parts smaller than a pixel are left out.
+    if(tiny&&far&&(p.size??=p.m.getMaxScaleOnAxis()*(pools[p.kind].geometry.boundingSphere?.radius||1))<.085)continue
     if(!selected&&(p.fine||far&&(p.kind==='eyelid'||p.kind==='teeth'||p.kind==='ring'||p.kind==='detail'||(p.kind==='oval'&&p.m.getMaxScaleOnAxis()<.068))))continue
     const mesh=pools[p.kind],i=mesh.count++
     matrix.multiplyMatrices(p.g.matrixWorld,p.m)

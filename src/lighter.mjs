@@ -8,13 +8,14 @@ function plainBall(geo){
  for(let i=0;i<p.count;i++)if(Math.abs(Math.hypot(p.getX(i),p.getY(i),p.getZ(i))-1)>1e-3)return false
  return true
 }
-export function lighter(geo,cell=.42){
+// `cell` is the grid size; `keep` is how much of a plain ball's roundness stays.
+export function lighter(geo,cell=.42,keep=.6){
  const ball=plainBall(geo)
- if(ball&&geo.type==='SphereGeometry'){const {widthSegments:w,heightSegments:h}=geo.parameters;return new T.SphereGeometry(1,Math.max(6,Math.round(w*.6)),Math.max(4,Math.round(h*.6)))}
- if(ball&&geo.type==='IcosahedronGeometry')return new T.SphereGeometry(1,7,5)
+ if(ball&&geo.type==='SphereGeometry'){const {widthSegments:w,heightSegments:h}=geo.parameters;return new T.SphereGeometry(1,Math.max(5,Math.round(w*keep)),Math.max(3,Math.round(h*keep)))}
+ if(ball&&geo.type==='IcosahedronGeometry')return keep<.5?new T.SphereGeometry(1,5,3):new T.SphereGeometry(1,7,5)
  const p=geo.attributes.position,tint=geo.attributes.color,ix=geo.index,seen=new Map(),map=[],sum=[],I=[]
  for(let i=0;i<p.count;i++){
-  const key=Math.round(p.getX(i)/cell)+','+Math.round(p.getY(i)/cell)+','+Math.round(p.getZ(i)/cell)
+  const key=((Math.round(p.getX(i)/cell)+4096)*8192+Math.round(p.getY(i)/cell)+4096)*8192+Math.round(p.getZ(i)/cell)+4096
   if(!seen.has(key)){seen.set(key,sum.length);sum.push([0,0,0,0,0,0,0])}
   const j=map[i]=seen.get(key),q=sum[j]
   q[0]+=p.getX(i);q[1]+=p.getY(i);q[2]+=p.getZ(i);q[3]++

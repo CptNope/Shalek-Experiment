@@ -12,6 +12,7 @@ An interactive Three.js interpretation of the [Shalek Lab homepage](https://shal
 - In a portrait, select **Compare** or press **C** to browse all 38 original drawings and their moving models. The magnifier zooms both panels. Drag to rotate the model. Toggle **Compare** again for the current model’s local group.
 - Press **D** to cycle through both dragons and the map.
 - Press **C** for a side-by-side comparison. Use the left and right arrows to change views.
+- Press **F**, or add `#speed` to the address, to see the frame rate, quality level and picture size.
 - Press **Space** to pause or resume. The animation starts paused if reduced motion is enabled.
 
 ## People on the islands
@@ -39,7 +40,7 @@ Open `index.html` locally to preview the standalone viewer. GitHub Pages serves 
 - `src/marine-motion.mjs` defines swimming routes and calculates body orientation from motion.
 - `src/viewer.html.in` contains the viewer layout and styles.
 - `src/landmarks.py` sculpts the tumour, stromal tissue, lava, dendritic cells and tree crowns in Blender 5.1 and writes `src/landmarks.json` with an editable `src/Landmarks.blend`. Run it with `blender --background --python src/landmarks.py`, or `pip install bpy` and `python src/landmarks.py`. `src/landmarks.mjs` places the results and paints the flowing lava.
-- `src/pace.mjs` watches frame times and lowers resolution, edge smoothing and shadow updates if the map runs slowly. Phones, small laptops and machines without a graphics chip start lighter. Add `#lite` to the address to start light, or `#best` to hold full quality.
+- `src/pace.mjs` watches frame times and lowers resolution, edge smoothing and shadow updates if the map runs slowly. Phones, small laptops and machines without a graphics chip start lighter. Add `#lite` to the address to start light, or `#best` to hold full quality. Lighter modes paint the ground and coastline once in `savePaint()` and reuse the pictures.
 - `src/clock.mjs` is the one clock for all motion. Everything is placed from elapsed seconds, so it moves at the same speed on every device and screen. Use `ease(rate, clock.step)` for anything that glides toward a target.
 - `src/lighter.mjs` makes the simpler shapes used when the map is zoomed out. Still models are merged by paint and area in `settle()`, moving pieces are batched in `enlist()`, and people outside the view are skipped.
 - `src/paint-tiles.mjs` paints the surface swatches from `src/gouache.png`. The page uses the saved `src/paint-*.webp` files. To repaint them, serve `src` with a local web server and open `paint-tiles.html`.
