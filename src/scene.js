@@ -1,6 +1,7 @@
 import {makeTeam} from './team.mjs'
 import {cetacean, sealRoute, fishRoute, rayRoute, swimPose} from './marine-motion.mjs'
 import {makePace} from './pace.mjs'
+import {makeClock,ease} from './clock.mjs'
 import {lighter,triangles} from './lighter.mjs'
 import {campus,pads} from './buildings.mjs'
 import * as landmark from './landmarks.mjs'
@@ -405,6 +406,29 @@ function settle(){
   for(const [o] of list){o.removeFromParent();o.geometry.dispose()}
  }
 }
+// Everything that moves in one piece (cable cars, birds, fish, planes, dragon joints)
+// shares one draw per paint. Each piece keeps its own place in the scene graph.
+const crews=[]
+function enlist(){
+ const sets=new Map
+ scene.updateMatrixWorld()
+ scene.traverse(o=>{
+  if(!o.isMesh||o.isInstancedMesh||o.children.length||!(o.userData.packed&&o.parent!==scene||o.userData.silhouette))return
+  const key=o.material.uuid+o.castShadow;if(!sets.has(key))sets.set(key,[]);sets.get(key).push(o)
+ })
+ for(const parts of sets.values()){
+  if(parts.length<2)continue
+  const {material,castShadow,receiveShadow}=parts[0],shared=[...tinted.values()].includes(material)
+  let nv=0,ni=0;for(const {geometry:g} of parts){nv+=g.attributes.position.count;ni+=g.index.count}
+  const paint=shared?material.clone():material
+  if(shared){if(material.emissive)paint.emissive=material.emissive;if(paint.isMeshStandardMaterial)bindSurface(paint)}
+  const mesh=new T.BatchedMesh(parts.length,nv,ni,paint)
+  mesh.frustumCulled=false;mesh.sortObjects=false;mesh.castShadow=castShadow;mesh.receiveShadow=receiveShadow
+  for(const o of parts){mesh.setMatrixAt(mesh.addInstance(mesh.addGeometry(o.geometry)),o.matrixWorld);o.isMesh=false;o.material=null}
+  scene.add(mesh);crews.push({mesh,parts})
+ }
+ scene.matrixWorldAutoUpdate=false // the frame loop updates it once, before placing the crews
+}
 // Far away, repeated shapes swap to a lighter outline made by snapping
 // neighbouring corners together. The painted shading hides the change.
 const lod=[]
@@ -656,7 +680,7 @@ const landMats=Array.from({length:4},(_,island)=>{
      field=mix(field,vec3(.921,.87,.803),.808*smoothstep(.644,.735,ink+.083*wet)*(1.-lawn));
      tone=mix(sandTone,field,coast);
      // Bare earth shows between the snow and the trees.
-     float bankAt=min(bank(xz,vec2(3.1,-4.3),vec2(2.55,-3.2)),min(bank(xz,vec2(2.55,-3.2),vec2(1.55,-1.95)),min(bank(xz,vec2(2.55,-3.2),vec2(3.2,-2.9)),min(bank(xz,vec2(3.2,-2.9),vec2(3.75,-2.3)),bank(xz,vec2(3.75,-2.3),vec2(3.7,-1.5))))));
+     float bankAt=min(bank(xz,vec2(3.1,-4.3),vec2(2.55,-3.2)),min(bank(xz,vec2(2.55,-3.2),vec2(1.55,-1.95)),min(bank(xz,vec2(2.55,-3.2),vec2(3.2,-2.9)),min(bank(xz,vec2(3.2,-2.9),vec2(3.75,-2.3)),min(bank(xz,vec2(3.75,-2.3),vec2(3.72,-1.5)),min(bank(xz,vec2(3.72,-1.5),vec2(3.3,-.98)),bank(xz,vec2(1.55,-1.95),vec2(1.3,-1.55))))))));
      bankAt+=.14*(ink-.6)+.1*(wet-.5);
      tone=mix(tone,vec3(.768,.56,.432),1.-smoothstep(.27,.285,bankAt));
      tone=mix(tone,vec3(.675,.445,.345),(1.-smoothstep(.12,.135,bankAt+.05*sin(xz.x*9.+xz.y*5.)))*.85);
@@ -843,6 +867,18 @@ for(let i=0;i<650;i++){
  let a=R(0,tau),s=R(.54,.897),[x,,z]=rim(0,a,s)
  if((x<-1.6&&z<.49&&z>-3.52)||(x>2.6&&x<5.37&&z>-1.38&&z<1.48)||(x>-3.32&&x<1&&z>3.34)||(x>-.4&&x<3.12&&z< -2.9)||(z>3.75&&z<4.94&&x>-2.45&&x<1.42)||(z<-.98&&x<.9&&x>-5.1)||(z>-.5&&z<4.02&&x>-3.4&&x<3.12)||(x>3&&z>1.79)||(z<-.42&&x>1&&x<4.3&&z>-3.47)||!free(x,z,.32))continue
  tree(x,z,R(.21,.598))
+}
+// Two dense groves fill the ground on either side of the earth bank by the slope.
+{
+ const keep=seed,edge=[[3.1,-4.3],[2.55,-3.2],[1.55,-1.95]],spur=[[2.55,-3.2],[3.2,-2.9],[3.75,-2.3],[3.72,-1.5],[3.3,-.98]],planted=[]
+ const near=(x,z,line)=>line.slice(1).reduce((d,[c,e],i)=>{const [a,b]=line[i],u=c-a,v=e-b,t=min(1,max(0,((x-a)*u+(z-b)*v)/(u*u+v*v)));return min(d,hypot(x-a-u*t,z-b-v*t))},9)
+ for(let i=0;i<420;i++){
+  const x=1.7+3.7*((i*.7549)%1),z=-4.5+3.5*((i*.5698)%1)
+  if(near(x,z,edge)<.42||near(x,z,spur)<.36||!free(x,z,.27)||toRiver(x,z)<.5||inPool(x,z)<1.4||insideLand(0,x,z)>.86)continue
+  if(x<3.15-(z+4.3)*.62||hypot(x-1.8,(z+.75)*.9)<.95||planted.some(([a,b])=>hypot(a-x,b-z)<.3))continue
+  planted.push([x,z]);tree(x,z,.36+.2*((i*.381)%1))
+ }
+ seed=keep // keeps the scenery that follows in place
 }
 for(let i=0;i<290;i++){
  let [x,,z]=rim(0,R(0,tau),R(.52,.83))
@@ -1660,11 +1696,13 @@ function dragon(id,route,scale){
  const shadow=group()
  const shadowMat=new T.MeshBasicMaterial({color:0x153e63,transparent:true,opacity:.246,depthWrite:false,side:T.DoubleSide,stencilWrite:true,stencilFunc:T.NotEqualStencilFunc,stencilRef:1,stencilZPass:T.ReplaceStencilOp})
  const projection=new T.Matrix4().set(1,.112,0,0,0,0,0,.011,0,.168,1,0,0,0,0,1)
- const cast=[],pigments=[]
+ const cast=[],pigments=[],skins=new Map
  dragon.traverse(o=>{
   if(!o.isMesh)return
-  o.material=o.material.clone() // each dragon glows on its own at night
-  if(o.material.emissive)pigments.push(o.material);const silhouette=new T.Mesh(o.geometry,shadowMat)
+  const kind=materials.indexOf(o.userData.packed)+'/'+o.material.side // each dragon glows on its own at night
+  if(!skins.has(kind)){skins.set(kind,o.material.clone());if(o.material.emissive)pigments.push(skins.get(kind))}
+  o.material=skins.get(kind)
+  const silhouette=new T.Mesh(o.geometry,shadowMat);silhouette.userData.silhouette=true
   silhouette.matrixAutoUpdate=false;shadow.add(silhouette)
   cast.push([o,silhouette])
  })
@@ -2516,7 +2554,9 @@ $('studyPlay').onclick=()=>$('play').click()
 if(location.hash==='#compare')selectStudy(0)
 
 
-let last=performance.now(),time=0,shadowTime=-100,contextLost=false,beat=0,dirtyTeam=true
+const clock=makeClock(performance.now())
+let time=0,shadowTime=-100,teamTime=-1e4,contextLost=false
+document.addEventListener('visibilitychange',()=>{if(!document.hidden)clock.resume(performance.now())})
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true})
 canvas.addEventListener('webglcontextrestored',()=>{
  contextLost=false;warm=false;dirty=true;shadowTime=-100
@@ -2526,14 +2566,15 @@ canvas.addEventListener('webglcontextrestored',()=>{
 addEventListener("resize",()=>dirty=true)
 function frame(now){
  requestAnimationFrame(frame)
- if(contextLost)return;const dt=max(0,min((now-last)*.001,.09));if(!steady&&!paused&&warm&&pace.sample(now-last))applyPace();last=now
- if(!paused)time+=dt
+ if(contextLost||clock.early(now))return
+ const ms=clock.tick(now,paused),dt=clock.step;time=clock.time
+ if(!steady&&!paused&&warm&&pace.sample(ms))applyPace()
  if(posing!==!!selectedPerson){posing=!posing;gfx.setPixelRatio(density());gfx.setSize(W,H);dirty=true}
  if(selectedPerson){
   if(paused&&!dirty&&abs(portraitZoom-portraitTarget)<.001)return
   dirty=false
   team.draw(time,selectedPerson)
-  portraitZoom=paused?portraitTarget:portraitZoom+(portraitTarget-portraitZoom)*(1-exp(-dt*11))
+  portraitZoom=paused?portraitTarget:portraitZoom+(portraitTarget-portraitZoom)*ease(11,dt)
   const width=team.poseCamera(selectedPerson,W,H,selectedPerson.angle+spin,tilt,portraitZoom,paired)
   if(paired)frameDrawing(selectedPerson,portraitZoom)
   gfx.shadowMap.needsUpdate=true
@@ -2544,17 +2585,17 @@ function frame(now){
  if(paused&&!dirty&&study>=0)return; if(paused&&!dirty&&abs(sin((az+(following<0?0:heading)-yaw)*.5))+abs(el-pitch)+abs(magnify-zoom)+aim.distanceTo(focus)+abs(Number(night)-light)<.0002)return
  dirty=false
  for(const fn of update)fn(time)
- const k=1-exp(-dt*8.2)
+ const k=ease(8.2,dt)
  let angle=az
  if(study<0&&following>=0){
   const target=dragons[following]
   focus.copy(target.position)
   const dif=target.rotation.y-heading
-  heading+=Math.atan2(sin(dif),cos(dif))*(1-exp(-dt*4))
+  heading+=Math.atan2(sin(dif),cos(dif))*ease(4,dt)
   angle+=heading
  }
  yaw+=Math.atan2(sin(angle-yaw),cos(angle-yaw))*k;pitch+=(el-pitch)*k;zoom+=(magnify-zoom)*k;aim.lerp(focus,k)
- light+=(Number(night)-light)*(1-exp(-dt*3))
+ light+=(Number(night)-light)*ease(3,dt)
  dusk.value=light;hemi.intensity=2.06-light*1.178;sun.intensity=1.73-light*.94
  hemi.color.set(0xfff7ec).lerp(C(0x648cfe),light);sun.color.set(0xffeed3).lerp(C(0x759dff),light)
  windows.emissive.set(0xffad31).multiplyScalar(light*1.21)
@@ -2562,8 +2603,13 @@ function frame(now){
  const w=span*.5/zoom,h=w*H/W
  detail(zoom<1.75||pace.level>=3)
  // People keep moving every frame up close; from far away slower devices refresh them less often.
- if((beat=(beat+1)%(zoom>1.75?1:[1,2,3,4,4][pace.level]))===0||dirtyTeam)team.draw(time,null,aim,w*2,max(1,H/W/.66))
- dirtyTeam=false
+ // The gap is in milliseconds, so it means the same thing on every screen.
+ if(zoom>1.75||now-teamTime>[0,30,60,95,130][pace.level]){teamTime=now;team.draw(time,null,aim,w*2,max(1,H/W/.66))}
+ scene.updateMatrixWorld()
+ for(const {mesh,parts} of crews)for(let i=0;i<parts.length;i++){
+  let seen=true;for(let p=parts[i];p&&seen;p=p.parent)seen=p.visible
+  mesh.setVisibleAt(i,seen);if(seen)mesh.setMatrixAt(i,parts[i].matrixWorld)
+ }
  Object.assign(cam,{left:-w,right:w,top:h,bottom:-h})
  const dest=aim.clone()
  if(study<0&&sel>=0){
@@ -2602,9 +2648,10 @@ scene.traverse(o=>{ // skip shadows a pixel or two wide, and small ones cast on 
  const r=o.geometry.boundingSphere.radius*o.matrixWorld.getMaxScaleOnAxis(),x=o.matrixWorld.elements[12],z=o.matrixWorld.elements[14]
  if(r<.11||r<.6&&[0,1,2,3].every(id=>insideLand(id,x,z)>1.2))o.castShadow=false
 })
+enlist()
 // Prepare the paint programs in the background while the preview picture shows.
 {
- const begin=()=>{if(begin.done)return;begin.done=true;last=performance.now();requestAnimationFrame(frame)}
+ const begin=()=>{if(begin.done)return;begin.done=true;clock.resume(performance.now());requestAnimationFrame(frame)}
  detail(true);gfx.setRenderTarget(sheet)
  const ready=Promise.all([Promise.all(loading),gfx.compileAsync(scene,cam)])
  gfx.setRenderTarget(null)

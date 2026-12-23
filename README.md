@@ -40,7 +40,8 @@ Open `index.html` locally to preview the standalone viewer. GitHub Pages serves 
 - `src/viewer.html.in` contains the viewer layout and styles.
 - `src/landmarks.py` sculpts the tumour, stromal tissue, lava, dendritic cells and tree crowns in Blender 5.1 and writes `src/landmarks.json` with an editable `src/Landmarks.blend`. Run it with `blender --background --python src/landmarks.py`, or `pip install bpy` and `python src/landmarks.py`. `src/landmarks.mjs` places the results and paints the flowing lava.
 - `src/pace.mjs` watches frame times and lowers resolution, edge smoothing and shadow updates if the map runs slowly. Phones, small laptops and machines without a graphics chip start lighter. Add `#lite` to the address to start light, or `#best` to hold full quality.
-- `src/lighter.mjs` makes the simpler shapes used when the map is zoomed out. Still models are merged by paint and area in `settle()`, and people outside the view are skipped.
+- `src/clock.mjs` is the one clock for all motion. Everything is placed from elapsed seconds, so it moves at the same speed on every device and screen. Use `ease(rate, clock.step)` for anything that glides toward a target.
+- `src/lighter.mjs` makes the simpler shapes used when the map is zoomed out. Still models are merged by paint and area in `settle()`, moving pieces are batched in `enlist()`, and people outside the view are skipped.
 - `src/paint-tiles.mjs` paints the surface swatches from `src/gouache.png`. The page uses the saved `src/paint-*.webp` files. To repaint them, serve `src` with a local web server and open `paint-tiles.html`.
 - `src/preview.webp` is the blurred picture shown while the map prepares.
 - The ground shader in `src/scene.js` paints the tissue cells on sand and slate. The rounded shelves along each shore are generated beside it.
