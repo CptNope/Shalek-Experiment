@@ -17,10 +17,11 @@ const gl=gfx.getContext(),rendererInfo=gl.getExtension('WEBGL_debug_renderer_inf
 const software=rendererInfo&&/SwiftShader|llvmpipe|Software Rasterizer/i.test(gl.getParameter(rendererInfo.UNMASKED_RENDERER_WEBGL))
 let warm=false
 // Phones, small laptops and machines without a graphics chip begin lighter, then adapt.
+let crisp=false,stillAt=0 // a paused map gets one full-size picture
 let posing=false // one portrait is cheap to draw, so it stays sharp
 const steady=location.hash.includes('best')
 const modest=(navigator.deviceMemory||8)<=4||(navigator.hardwareConcurrency||8)<=4||matchMedia('(pointer:coarse)').matches
-const pace=makePace({start:steady?0:location.hash.includes('lite')?2:software?4:modest?1:0}),density=()=>min(2,devicePixelRatio,2050/W,sqrt(2450000/(W*H)))*max(pace.now.scale,posing?.6:0)**.5
+const pace=makePace({start:steady?0:location.hash.includes('lite')?2:software?4:modest?1:0}),density=()=>min(2,devicePixelRatio,2050/W,sqrt(2450000/(W*H)))*max(pace.now.scale,crisp?1:posing?.8:0)**.5
 function applyPace(){
  const {samples,map}=pace.now
  sheet.dispose();sheet.samples=min(samples,gfx.capabilities.maxSamples)
@@ -105,13 +106,14 @@ function bindSurface(mat){
  mat.customProgramCacheKey=()=> 'gouache'+kind
  mat.onBeforeCompile=shader=>{
   Object.assign(shader.uniforms,palette);shadowSample(shader)
-  shader.vertexShader='uniform float tick;varying vec3 brushCoords;varying vec3 localGrain;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+  shader.vertexShader='uniform float tick;varying vec3 brushCoords;varying vec3 localGrain;varying float clump;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
    localGrain=position;
-   brushCoords=position;
+   brushCoords=position;clump=.5;
    #ifdef USE_INSTANCING
      brushCoords=(instanceMatrix*vec4(position,1.)).xyz;
      vec3 seat=instanceMatrix[3].xyz;
      #if PAINTKIND==2
+       clump=fract(sin(dot(seat.xz,vec2(41.3,17.9)))*24634.6);
        // Gusts roll across the island. The crowns lean and their leaves flutter.
        float gust=.5+.5*sin(seat.x*.55+seat.z*.38-tick*1.15);
        float lift=max(0.,seat.y-.45);
@@ -132,7 +134,7 @@ function bindSurface(mat){
        transformed.y+=hot*.22*sin(tick*2.3+own*30.);
      #endif
    #endif`.replaceAll('PAINTKIND',String(kind)))
-  shader.fragmentShader=pigmentGL+'\nvarying vec3 brushCoords; varying vec3 localGrain;\n'+shader.fragmentShader
+  shader.fragmentShader=pigmentGL+'\nvarying vec3 brushCoords; varying vec3 localGrain; varying float clump;\n'+shader.fragmentShader
   shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
     vec3 pos=brushCoords;
     vec2 uvp=pos.xz+vec2(.393,-.874)*pos.y;
@@ -161,10 +163,14 @@ function bindSurface(mat){
       float own=fract(sin(dot(floor(pos.xz*1.4+.3*wash),vec2(12.9,78.2)))*43758.5);
       float lit3=lightVal+.75*dab-.05;
       float bright=clamp(smoothstep(.3,.66,baseInk.g)*.62+.62*own-.2-(pos.x>.9&&pos.z<.1&&pos.x<6.?.34:0.),0.,1.);
+      // The western wood is a patchwork: deep green hollows under olive and lime crowns.
+      float west=smoothstep(-2.,-2.35,pos.x)*smoothstep(.1,.5,pos.z);
+      bright=mix(bright,clump<.58?.04:clump<.8?.5:1.,west);
       vec3 foot=mix(vec3(.075,.225,.19),vec3(.165,.35,.185),bright);
       vec3 mid=mix(vec3(.15,.335,.2),vec3(.4,.57,.19),bright);
       vec3 cap=mix(vec3(.31,.485,.2),vec3(.71,.81,.28),bright);
-      if(baseInk.b>baseInk.r*1.6){foot=vec3(.06,.2,.21);mid=vec3(.125,.36,.32);cap=vec3(.27,.53,.38);}
+      foot=mix(foot,foot*vec3(1.35,1.02,.8),west);mid=mix(mid,mid*vec3(1.2,.99,.85),west);cap=mix(cap,cap*vec3(1.02,.95,.88),west);
+      if(baseInk.b>baseInk.r*1.6&&west<.5){foot=vec3(.06,.2,.21);mid=vec3(.125,.36,.32);cap=vec3(.27,.53,.38);}
       painted=mix(foot,mid,smoothstep(.12-detail,.2+detail,lit3));
       painted=mix(painted,cap,smoothstep(.62-detail,.7+detail,lit3));
       painted=mix(painted,cap*1.12,.6*smoothstep(.93-detail,.99+detail,lit3));
@@ -444,7 +450,7 @@ function thin(){
 }
 let light3d=null
 function detail(far){
- const tiny=far&&pace.level>=4,want=tiny?2:far?1:0
+ const tiny=far&&pace.level>=4&&!crisp,want=tiny?2:far?1:0
  if(want===light3d)return
  light3d=want
  if(tiny)rough()
@@ -2220,20 +2226,31 @@ const sheet=new T.WebGLRenderTarget(1,1,{
   samples:software?0:Math.min(4,gfx.capabilities.maxSamples)
 })
 const press=new T.ShaderMaterial({
- uniforms:{pageColor:{value:sheet.texture},zbuf:{value:depth},pixel:{value:new T.Vector2},unit:{value:.03},night:uniforms.dark},
+ uniforms:{pageColor:{value:sheet.texture},zbuf:{value:depth},pixel:{value:new T.Vector2},unit:{value:.03},night:uniforms.dark,soften:{value:0}},
  depthTest:false,depthWrite:false,
  vertexShader:`varying vec2 uvPage;
  void main(){uvPage=uv;gl_Position=vec4(position.xy,0.,1.);}`,
  fragmentShader:`varying vec2 uvPage;
  uniform sampler2D pageColor,zbuf;
  uniform vec2 pixel;
- uniform float unit,night;
+ uniform float unit,night,soften;
+ float bright(vec3 c){return dot(c,vec3(.3,.59,.11));}
  float fdepth(vec2 at){return texture2D(zbuf,at).x*199.9;}
  float paperNoise(vec2 p){vec3 h=fract(p.xyx*vec3(.1031,.11369,.13787));h+=dot(h,h.yzx+19.19);return fract((h.x+h.y)*h.z);}
  void main(){
    vec2 p=uvPage;
    // Subpixel color bleed softens dry joins without displacing silhouettes.
    vec4 center=texture2D(pageColor,p);
+   if(soften>.5){
+    // Find the direction of a stair-stepped edge and blend along it.
+    float nw=bright(sqrt(texture2D(pageColor,p-pixel*.5).rgb)),se=bright(sqrt(texture2D(pageColor,p+pixel*.5).rgb));
+    float ne=bright(sqrt(texture2D(pageColor,p+pixel*vec2(.5,-.5)).rgb)),sw=bright(sqrt(texture2D(pageColor,p+pixel*vec2(-.5,.5)).rgb));
+    vec2 along=vec2((sw+se)-(nw+ne),(nw+sw)-(ne+se));
+    along=clamp(along/(min(abs(along.x),abs(along.y))+.03),-3.,3.)*pixel;
+    float edgy=smoothstep(.03,.12,max(max(nw,ne),max(sw,se))-min(min(nw,ne),min(sw,se)));
+    vec4 blend=.5*(texture2D(pageColor,p-along*.2)+texture2D(pageColor,p+along*.2));
+    center=mix(center,blend,edgy*.85);
+   }
    vec2 nib=pixel*vec2(.62,.31);
    vec4 soak=texture2D(pageColor,p+nib)+texture2D(pageColor,p-nib);
    vec3 pigment=sRGBTransferOETF(mix(center,soak*.5,.269)).rgb;
@@ -2257,8 +2274,8 @@ const press=new T.ShaderMaterial({
 })
 page.add(new T.Mesh(new T.PlaneGeometry(2,2),press))
 function renderPlate(viewWidth,world=scene,camera=cam){
- const factor=1
- const w=Math.max(1,Math.round(canvas.width*factor)),h=Math.max(1,Math.round(canvas.height*factor))
+ press.uniforms.soften.value=sheet.samples?0:1 // modes without hardware smoothing get it here
+ const w=canvas.width,h=canvas.height
  if(sheet.width!==w||sheet.height!==h)sheet.setSize(w,h)
  press.uniforms.pixel.value.set(1/w,1/h)
  press.uniforms.unit.value=viewWidth/w
@@ -2318,7 +2335,7 @@ function reset(){
  following=-1;followUI();
  dirty=true;
  sel=-1;showMenu(false);markers();info.hidden=true
- az=tau*Math.round(yaw/tau)+(portrait?PI/2:0);el=portrait?1.015:.72;magnify=1;focus.set(0,portrait?1.08:1.94,portrait?1.1:0)
+ az=tau*Math.round(yaw/tau)+(portrait?PI/2:0);el=portrait?1.015:.72;magnify=1;focus.set(portrait?-.9:0,portrait?1.08:1.94,portrait?1.95:0)
 }
 function visit(i){
  team.greet(i,time)
@@ -2335,7 +2352,7 @@ function visit(i){
 let study=-1,savedNight=false;let dirty=true,portrait=false
 function resize(){if(study>=0){framePair();return}
  const prior=portrait;portrait=innerWidth/innerHeight<.79
- W=innerWidth;H=innerHeight;span=portrait?max(30.3,48*W/H):max(43,25.35*W/H)
+ W=innerWidth;H=innerHeight;span=portrait?max(25.8,51*W/H):max(43,25.35*W/H)
  if(prior!==portrait&&sel===-1&&following===-1){reset();yaw=az;pitch=el;aim.copy(focus)}
  gfx.setPixelRatio(density());gfx.setSize(W,H)
  if(sel>=0&&!document.body.classList.contains('inStudio'))visit(sel);if(following>=0)fly(following)
@@ -2636,7 +2653,15 @@ function frame(now){
   renderPlate(width,team.studio,team.camera)
   return
  }
- if(paused&&!dirty&&study>=0)return; if(paused&&!dirty&&abs(sin((az+(following<0?0:heading)-yaw)*.5))+abs(el-pitch)+abs(magnify-zoom)+aim.distanceTo(focus)+abs(Number(night)-light)<.0002)return
+ // Nothing is moving: slower devices use the spare time for one sharp frame, then rest.
+ const still=paused&&!dirty&&study>=0||paused&&!dirty&&abs(sin((az+(following<0?0:heading)-yaw)*.5))+abs(el-pitch)+abs(magnify-zoom)+aim.distanceTo(focus)+abs(Number(night)-light)<.0002
+ if(still){
+  if(crisp||steady||pace.level<2||now-stillAt<350)return
+  crisp=true;teamTime=-1e4;gfx.setPixelRatio(density());gfx.setSize(W,H)
+ }else{
+  stillAt=now
+  if(crisp){crisp=false;gfx.setPixelRatio(density());gfx.setSize(W,H)}
+ }
  dirty=false
  for(const fn of update)fn(time)
  const k=ease(8.2,dt)
@@ -2658,7 +2683,7 @@ function frame(now){
  detail(zoom<1.75||pace.level>=3)
  // People keep moving every frame up close; from far away slower devices refresh them less often.
  // The gap is in milliseconds, so it means the same thing on every screen.
- if(zoom>1.75||now-teamTime>[0,30,60,95,130][pace.level]){teamTime=now;team.draw(time,null,aim,w*2,max(1,H/W/.66),pace.level>=4)}
+ if(zoom>1.75||now-teamTime>[0,30,60,95,130][pace.level]){teamTime=now;team.draw(time,null,aim,w*2,max(1,H/W/.66),pace.level>=4&&!crisp)}
  scene.updateMatrixWorld()
  for(const {mesh,parts} of crews)for(let i=0;i<parts.length;i++){
   let seen=true;for(let p=parts[i];p&&seen;p=p.parent)seen=p.visible

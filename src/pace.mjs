@@ -4,8 +4,8 @@ export const levels=[
  {scale:1,samples:4,shadow:55,map:1536},
  {scale:.72,samples:2,shadow:130,map:1536},
  {scale:.5,samples:0,shadow:300,map:1024},
- {scale:.34,samples:0,shadow:1200,map:1024},
- {scale:.2,samples:0,shadow:4000,map:512}
+ {scale:.4,samples:0,shadow:1200,map:1024},
+ {scale:.23,samples:0,shadow:4000,map:512}
 ]
 // Everything here is measured in milliseconds rather than frames, so a very
 // slow device reaches a comfortable level in seconds, not half a minute.
