@@ -21,13 +21,13 @@ let crisp=false,stillAt=0 // a paused map gets one full-size picture
 let posing=false // one portrait is cheap to draw, so it stays sharp
 const steady=location.hash.includes('best')
 const modest=(navigator.deviceMemory||8)<=4||(navigator.hardwareConcurrency||8)<=4||matchMedia('(pointer:coarse)').matches
-const pace=makePace({start:steady?0:location.hash.includes('lite')?2:software?4:modest?1:0}),density=()=>min(2,devicePixelRatio,2050/W,sqrt(2450000/(W*H)))*max(pace.now.scale,crisp?1:posing?.8:0)**.5
+const pace=makePace({start:steady?0:location.hash.includes('lite')?2:software?4:modest?1:0,best:!steady&&matchMedia('(pointer:coarse)').matches?1:0}),density=()=>min(2,devicePixelRatio,2050/W,sqrt(2450000/(W*H)))*max(pace.now.scale,crisp?1:posing?.8:0)**.5
 function applyPace(){
- const {samples,map}=pace.now
+ const {samples}=pace.now
  sheet.dispose();sheet.samples=min(samples,gfx.capabilities.maxSamples)
- if(sun.shadow.mapSize.x!==map){sun.shadow.mapSize.setScalar(map);sun.shadow.map?.dispose();sun.shadow.map=null}
- for(const map of paints)if(map.anisotropy>1&&pace.level>1){map.anisotropy=1;map.needsUpdate=true}
- gfx.setPixelRatio(density());gfx.setSize(W,H);dirty=true;shadowTime=-1e4
+ for(const mesh of movers)mesh.castShadow=pace.now.shadow<1e4
+ for(const map of paints)if(map.anisotropy>1&&pace.level>2){map.anisotropy=1;map.needsUpdate=true}
+ gfx.setPixelRatio(density());gfx.setSize(W,H);dirty=true;shadowTime=-1e9
  if(warm&&pace.level)savePaint()
 }
 // Checking each program in turn forces the browser to compile them one by one.
@@ -416,7 +416,7 @@ function settle(){
 }
 // Everything that moves in one piece (cable cars, birds, fish, planes, dragon joints)
 // shares one draw per paint. Each piece keeps its own place in the scene graph.
-const crews=[]
+const crews=[],movers=[]
 function enlist(){
  const sets=new Map
  scene.updateMatrixWorld()
@@ -433,7 +433,7 @@ function enlist(){
   const mesh=new T.BatchedMesh(parts.length,nv,ni,paint)
   mesh.frustumCulled=false;mesh.sortObjects=false;mesh.castShadow=castShadow;mesh.receiveShadow=receiveShadow
   for(const o of parts){mesh.setMatrixAt(mesh.addInstance(mesh.addGeometry(o.geometry)),o.matrixWorld);o.isMesh=false;o.material=null}
-  scene.add(mesh);crews.push({mesh,parts})
+  scene.add(mesh);crews.push({mesh,parts});if(castShadow)movers.push(mesh)
  }
  scene.matrixWorldAutoUpdate=false // the frame loop updates it once, before placing the crews
 }
@@ -450,7 +450,7 @@ function thin(){
 }
 let light3d=null
 function detail(far){
- const tiny=far&&pace.level>=4&&!crisp,want=tiny?2:far?1:0
+ const tiny=far&&zoom<1.75&&pace.level>=(W<700?2:4)&&!crisp,want=tiny?2:far?1:0
  if(want===light3d)return
  light3d=want
  if(tiny)rough()
@@ -2197,7 +2197,7 @@ footprintTexture.needsUpdate=true
 finish()
 {
  const mesh=new T.InstancedMesh(discShape(26,9),discWash,corpuscles.length),o=new T.Object3D()
- mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;scene.add(mesh)
+ mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;scene.add(mesh);movers.push(mesh)
  corpuscles.forEach((c,i)=>mesh.setColorAt(i,C(c.color)))
  lod.push([mesh,mesh.geometry,discShape(16,5)])
  o.rotation.order='YXZ'
@@ -2456,7 +2456,7 @@ function frameDrawing(actor,zoom){
 $('drawing').onload=()=>{$('drawing').style.visibility='';dirty=true}
 function closePortrait(){
  paired=false
- selectedPerson=null;dirty=true;shadowTime=-100
+ selectedPerson=null;dirty=true;shadowTime=-1e9
  $('profiles').hidden=true
  document.body.classList.remove('inStudio')
  if(sel>=0)$('people').focus({preventScroll:true})
@@ -2609,27 +2609,27 @@ if(location.hash==='#compare')selectStudy(0)
 
 
 const clock=makeClock(performance.now())
-let time=0,shadowTime=-100,teamTime=-1e4,contextLost=false
+let time=0,shadowTime=-1e9,contextLost=false
 document.addEventListener('visibilitychange',()=>{if(!document.hidden)clock.resume(performance.now())})
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true})
 canvas.addEventListener('webglcontextrestored',()=>{
- contextLost=false;warm=false;dirty=true;shadowTime=-100
+ contextLost=false;warm=false;dirty=true;shadowTime=-1e9
  sheet.dispose();sheet.samples=0;sun.shadow.mapSize.set(1024,1024)
  gfx.shadowMap.enabled=true;gfx.shadowMap.type=T.PCFSoftShadowMap
 })
 addEventListener("resize",()=>dirty=true)
 // Press F, or add #speed to the address, to see how the map is running.
-const meter={on:false,frames:0,since:0}
+const meter={on:false,frames:0,since:0,worst:0}
 function showSpeed(on=!meter.on){
- meter.on=on;meter.frames=0;meter.since=performance.now();$('speed').hidden=!on;$('speed').textContent='Measuring…'
+ Object.assign(meter,{on,frames:0,worst:0,since:performance.now()});$('speed').hidden=!on;$('speed').textContent='Measuring…'
  gfx.info.autoReset=!on
 }
-function readSpeed(now){
- meter.frames++;const span=now-meter.since
+function readSpeed(now,ms){
+ meter.frames++;meter.worst=max(meter.worst,ms);const span=now-meter.since
  if(span>=1000){
   const {triangles,calls}=gfx.info.render
-  $('speed').textContent=(meter.frames*1000/span).toFixed(span/meter.frames>100?1:0)+' fps · '+(steady?'full quality (held)':['full quality','high quality','medium quality','light quality','lightest quality'][pace.level])+' · '+canvas.width+'×'+canvas.height+' · '+(triangles/1e6).toFixed(1)+'M triangles · '+calls+' draws'
-  meter.frames=0;meter.since=now
+  $('speed').innerHTML='<b>'+(meter.frames*1000/span).toFixed(span/meter.frames>100?1:0)+' fps</b> · slowest frame '+Math.round(meter.worst)+' ms<br>'+(steady?'full quality (held)':['full quality','high quality','medium quality','light quality','lightest quality'][pace.level])+' · '+canvas.width+'×'+canvas.height+' · '+(triangles/1e6).toFixed(1)+'M · '+calls+' draws'
+  meter.frames=meter.worst=0;meter.since=now
  }
  gfx.info.reset()
 }
@@ -2638,8 +2638,8 @@ function frame(now){
  requestAnimationFrame(frame)
  if(contextLost||clock.early(now))return
  const ms=clock.tick(now,paused),dt=clock.step;time=clock.time
- if(!steady&&!paused&&warm&&pace.sample(ms))applyPace()
- if(meter.on)readSpeed(now)
+ if(!steady&&!paused&&warm){const moved=pace.look(selectedPerson?'portrait':zoom>1.75?'close':'whole');if(pace.sample(ms)||moved)applyPace()}
+ if(meter.on)readSpeed(now,ms)
  if(posing!==!!selectedPerson){posing=!posing;gfx.setPixelRatio(density());gfx.setSize(W,H);dirty=true}
  if(selectedPerson){
   if(paused&&!dirty&&abs(portraitZoom-portraitTarget)<.001)return
@@ -2657,7 +2657,7 @@ function frame(now){
  const still=paused&&!dirty&&study>=0||paused&&!dirty&&abs(sin((az+(following<0?0:heading)-yaw)*.5))+abs(el-pitch)+abs(magnify-zoom)+aim.distanceTo(focus)+abs(Number(night)-light)<.0002
  if(still){
   if(crisp||steady||pace.level<2||now-stillAt<350)return
-  crisp=true;teamTime=-1e4;gfx.setPixelRatio(density());gfx.setSize(W,H)
+  crisp=true;gfx.setPixelRatio(density());gfx.setSize(W,H)
  }else{
   stillAt=now
   if(crisp){crisp=false;gfx.setPixelRatio(density());gfx.setSize(W,H)}
@@ -2682,8 +2682,10 @@ function frame(now){
  const w=span*.5/zoom,h=w*H/W
  detail(zoom<1.75||pace.level>=3)
  // People keep moving every frame up close; from far away slower devices refresh them less often.
- // The gap is in milliseconds, so it means the same thing on every screen.
- if(zoom>1.75||now-teamTime>[0,30,60,95,130][pace.level]){teamTime=now;team.draw(time,null,aim,w*2,max(1,H/W/.66),pace.level>=4&&!crisp)}
+ // Lighter modes refresh a few people each frame instead of everyone at once,
+ // so the work is even and no single frame is held up.
+ const every=crisp||steady?0:zoom>1.75?[0,30,33,50,60][pace.level]:[0,60,80,110,140][pace.level]
+ team.draw(time,null,aim,w*2,max(1,H/W/.66),{tiny:pace.level>=4&&!crisp,shadows:pace.now.shadow<1e4,share:every?ms/every:1})
  scene.updateMatrixWorld()
  for(const {mesh,parts} of crews)for(let i=0;i<parts.length;i++){
   let seen=true;for(let p=parts[i];p&&seen;p=p.parent)seen=p.visible
@@ -2718,7 +2720,7 @@ function frame(now){
  p.firstElementChild.style.translate=left<110?'70px':left>W-110?'-70px':'0'
  })
 
- gfx.shadowMap.autoUpdate=false;gfx.shadowMap.needsUpdate=now-shadowTime>(steady&&software?128:pace.now.shadow);if(gfx.shadowMap.needsUpdate)shadowTime=now;renderPlate(2*w)
+ gfx.shadowMap.autoUpdate=false;gfx.shadowMap.needsUpdate=shadowTime<-1e8||now-shadowTime>(steady&&software?128:pace.now.shadow);if(gfx.shadowMap.needsUpdate)shadowTime=now;renderPlate(2*w)
 }
 settle();thin();if(pace.level)applyPace()
 scene.traverse(o=>{ // skip shadows a pixel or two wide, and small ones cast on open water

@@ -849,33 +849,64 @@ export function makeTeam(scene,paper=null){
  shade.scale.set(.379,.208,1);shade.rotation.x=-PI/2;shade.position.set(.044,.001,-.029)
  plinth.add(shade)
 
- function draw(time,selected,focus,width,tall=1,tiny=false){
-  const pools=selected?large:map
-  for(const mesh of Object.values(pools))mesh.count=0
-  for(const actor of selected?[selected]:all){
-   const far=!selected&&(width>19||Math.hypot(focus.x-actor.x,focus.z-actor.z)>width*.78+1.8)
-   // Skip anyone outside the view.
-   if(!selected&&Math.hypot(focus.x-actor.x,focus.z-actor.z)>width*.6*tall+1.6)continue
-   actor.animate(time,!!selected)
-   if(actor.id===37&&!selected)runShade.position.copy(actor.root.position).y+=.006
-   for(const p of actor.pieces){
-    // In the lightest mode, parts smaller than a pixel are left out.
-    if(tiny&&far&&(p.size??=p.m.getMaxScaleOnAxis()*(pools[p.kind].geometry.boundingSphere?.radius||1))<.085)continue
-    if(!selected&&(p.fine||far&&(p.kind==='eyelid'||p.kind==='teeth'||p.kind==='ring'||p.kind==='detail'||(p.kind==='oval'&&p.m.getMaxScaleOnAxis()<.068))))continue
-    const mesh=pools[p.kind],i=mesh.count++
+ // On the map, each person keeps the same slots until the set on screen changes,
+ // so a frame can refresh just a `share` of them.
+ let cast='',cursor=0
+ const write=(actor,i)=>{
+  const [mesh,at,p]=actor.slots[i]
+  matrix.multiplyMatrices(p.g.matrixWorld,p.m);mesh.setMatrixAt(at,matrix);mesh.instanceMatrix.needsUpdate=true
+ }
+ function draw(time,selected,focus,width,tall=1,{tiny=false,shadows=true,share=1}={}){
+  if(selected){
+   for(const mesh of Object.values(large))mesh.count=0
+   selected.animate(time,true)
+   for(const p of selected.pieces){
+    const mesh=large[p.kind],i=mesh.count++
     matrix.multiplyMatrices(p.g.matrixWorld,p.m)
-    mesh.setMatrixAt(i,matrix)
-    mesh.setColorAt(i,p.c)
+    mesh.setMatrixAt(i,matrix);mesh.setColorAt(i,p.c)
+   }
+   for(const mesh of Object.values(large)){mesh.visible=mesh.count>0;mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true}
+   cast='' // poses are shared with the map, so start it afresh afterwards
+   return
+  }
+  const shown=[];let key=(width>19)+'/'+tiny+'/'
+  for(const actor of all){
+   const away=Math.hypot(focus.x-actor.x,focus.z-actor.z)
+   if(away>width*.6*tall+1.6){key+=0;continue} // skip anyone outside the view
+   actor.far=width>19||away>width*.78+1.8
+   shown.push(actor);key+=actor.far?1:2
+  }
+  const fresh=key!==cast
+  if(!fresh){
+   const n=Math.min(shown.length,Math.ceil(shown.length*share))
+   for(let k=0;k<n;k++){
+    const actor=shown[cursor++%shown.length];actor.animate(time,false);actor.posed=time
+    for(let i=0;i<actor.slots.length;i++)write(actor,i)
+   }
+  }else{
+   cast=key
+   for(const mesh of Object.values(map))mesh.count=0
+   for(const actor of shown){
+    // People already in view keep their pose for a moment; newcomers are posed now.
+    if(!(time-actor.posed<.25&&time>=actor.posed))actor.animate(time,false),actor.posed=time
+    actor.slots=[]
+    for(const p of actor.pieces){
+     const size=p.m.getMaxScaleOnAxis()
+     // In the lightest mode, parts smaller than a pixel are left out.
+     if(tiny&&actor.far&&size*(map[p.kind].geometry.boundingSphere?.radius||1)<.085)continue
+     if(p.fine||actor.far&&(p.kind==='eyelid'||p.kind==='teeth'||p.kind==='ring'||p.kind==='detail'||(p.kind==='oval'&&size<.068)))continue
+     const mesh=map[p.kind];actor.slots.push([mesh,mesh.count,p]);mesh.setColorAt(mesh.count++,p.c)
+     if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
+    }
+    for(let i=0;i<actor.slots.length;i++)write(actor,i)
    }
   }
-  for(const mesh of Object.values(pools)){
+  const runner=all.find(a=>a.id===37);runShade.position.copy(runner.root.position).y+=.006
+  for(const mesh of Object.values(map)){
    mesh.visible=mesh.count>0
-   if(!selected){const g=mesh.userData[width>19?'far':'near'];if(mesh.geometry!==g)mesh.geometry=g}
-   if(!selected)mesh.castShadow=width<=19 // painted footprints stand in for shadows from afar
-   mesh.instanceMatrix.needsUpdate=true
-   if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
+   const g=mesh.userData[width>19?'far':'near'];if(mesh.geometry!==g)mesh.geometry=g
+   mesh.castShadow=shadows&&width<=19 // painted footprints stand in for shadows from afar
   }
-
  }
  function poseCamera(actor,w,h,angle,tilt,detail=0,paired=false){
   const r=actor.height

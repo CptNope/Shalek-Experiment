@@ -26,3 +26,19 @@ test('a brief hitch does not lower detail', () => {
   for (let i = 0; i < 40; i++) { run(pace, 90, 8); run(pace, 16.7, 120) }
   assert.equal(pace.level, 0)
 })
+test('detail comes back when there is time to spare', () => {
+  const pace = makePace({ start: 1, best: 1 }); run(pace, 60, 5000); assert.equal(pace.level, levels.length - 1)
+  run(pace, 16.7, 2400); assert.equal(pace.level, 1)
+})
+test('a level that is too much is retried less and less often', () => {
+  // This device manages level 2 easily but not level 1.
+  const pace = makePace({ start: 1, best: 1 }); let changes = 0
+  for (let t = 0; t < 300000;) { const ms = pace.level < 2 ? 45 : 16.7; if (pace.sample(ms)) changes++; t += ms }
+  assert.ok(changes < 14, changes + ' changes in five minutes')
+  assert.equal(pace.level, 2)
+})
+test('the whole map and close-ups keep separate levels', () => {
+  const pace = makePace({ start: 1, best: 1 }); run(pace, 60, 200); const whole = pace.level; assert.ok(whole > 1)
+  pace.look('close'); run(pace, 16.7, 2400); assert.equal(pace.level, 1)
+  assert.equal(pace.look('whole'), true); assert.equal(pace.level, whole)
+})
