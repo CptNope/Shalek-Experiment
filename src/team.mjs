@@ -951,7 +951,7 @@ export function makeTeam(scene,paper=null){
  const figurePaint=options=>{
   const m=new T.MeshLambertMaterial(options);m.onBeforeCompile=material.onBeforeCompile
   // A little of the drawing's own colour shows through, so faces stay bright in shade.
-  if(options.map){m.emissiveMap=options.map;m.emissive.set(0x3c3a38)}
+  if(options.map){m.emissiveMap=options.map;m.emissive.set(0x7a7672)}
   m.customProgramCacheKey=()=>'figure'+!!options.map;return m
  }
  return {groups,all,greet,draw,studio,camera,poseCamera,figurePaint}
