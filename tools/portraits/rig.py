@@ -1,6 +1,6 @@
 """Blender: shrink, skeleton, accessories, compact file.
 python3 rig.py <prefix> <out.bin> [faces] [texture size] — reads <prefix>_fit.npz, _tex.png, _joints.json, _extra.json"""
-import bpy,bmesh,sys,json,io,struct,numpy as np
+import bpy,bmesh,sys,os,json,io,struct,numpy as np
 from mathutils import Vector,Matrix
 from mathutils.bvhtree import BVHTree
 from PIL import Image
@@ -60,7 +60,7 @@ def free(side):
         if q:
             for l in f.loops:l[uvl].uv=q[0][uvl].uv
     return len(cut)
-print('cuts',{s:free(s) for s in X.get('free',['L','R'])})
+print('cuts',{s:free(s) for s in X.get('free','')})
 # floating scraps
 bm.verts.index_update();seen=set();parts=[]
 for v in bm.verts:
@@ -74,15 +74,17 @@ for v in bm.verts:
     parts.append(c)
 print('pieces',sorted(map(len,parts),reverse=True)[:6]);bmesh.ops.delete(bm,geom=[v for c in parts if len(c)<60 for v in c],context='VERTS')
 bmesh.ops.recalc_face_normals(bm,faces=bm.faces);bm.to_mesh(me);bm.free()
+hx,hz=(J['earL']+J['earR'])[[0,2]]/2;wide=X.get('head',.1)
+def headish(p,up=0):return p[1]>chin+up and np.hypot(p[0]-hx,(p[2]-hz)*.8)<wide*(1.25 if p[1]>chin+.05 else 1)
 # keep detail where people look
 g=ob.vertex_groups.new(name='w');chin=J['mouthL'][1]*.5+J['mouthR'][1]*.5-.05
 for v in me.vertices:
-    p=pv(v.co);d=min(near(p,J['wrist'+s],J['index'+s]) for s in 'LR');g.add([v.index],.2 if p[1]>chin else .45 if d<.045 else 1,'REPLACE')
+    p=pv(v.co);d=min(near(p,J['wrist'+s],J['index'+s]) for s in 'LR');g.add([v.index],.2 if headish(p) else .45 if d<.045 else 1,'REPLACE')
 m=ob.modifiers.new('d','DECIMATE');m.ratio=FACES/len(me.polygons);m.use_collapse_triangulate=True;m.vertex_group='w';m.vertex_group_factor=.45;bpy.ops.object.modifier_apply(modifier='d');ob.vertex_groups.clear();me=ob.data
 # A fresh unwrap for the small mesh, with more room for the face; colours come from the nearest painted spot.
 from numba import njit
 from scipy.spatial import cKDTree
-src=open('/home/claude/alex/paint.py').read();ns={'np':np,'njit':njit};exec(src[src.index('@njit'):src.index('def cam(p)')].replace('(cache=True)',''),ns);raster=ns['raster']
+src=open(os.path.join(os.path.dirname(os.path.abspath(__file__)),'paint.py')).read();ns={'np':np,'njit':njit};exec(src[src.index('@njit'):src.index('def cam(p)')].replace('(cache=True)',''),ns);raster=ns['raster']
 def texels(P3,N3,F3,U3,n):
     _,fi,ba=raster(np.stack([U3[:,0]*n,(1-U3[:,1])*n],1),np.zeros(len(U3)),F3,n,n);k=fi>=0;t=F3[fi[k]];w=np.c_[ba[k],1-ba[k].sum(1)][...,None];nn=(N3[t]*w).sum(1);nn/=np.linalg.norm(nn,axis=1,keepdims=True)+1e-9;return k,(P3[t]*w).sum(1),nn
 bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.smart_project(angle_limit=1.15,island_margin=.003,area_weight=.3);bpy.ops.object.mode_set(mode='OBJECT')
@@ -95,7 +97,7 @@ for f in bm.faces: # scale each island that lies on the head
         for l in a.loops:
             r=l.link_loop_radial_next
             if r is not l and r.face.index not in done and (l[ul].uv-r.link_loop_next[ul].uv).length<1e-6 and (l.link_loop_next[ul].uv-r[ul].uv).length<1e-6:done.add(r.face.index);st.append(r.face)
-    y=np.mean([a.calc_center_median().z for a in isl]);q=2.7 if y>chin else 1
+    q=2.7 if headish(np.mean([pv(a.calc_center_median()) for a in isl],0)) else 1
     for a in isl:
         for l in a.loops:l[ul].uv*=q
 bm.to_mesh(me);bm.free()
@@ -104,10 +106,10 @@ me=ob.data
 # skeleton
 c=lambda a,b:(J[a]+J[b])/2
 hips=c('hipL','hipR');sh=c('shoulderL','shoulderR');head=c('earL','earR');neck=sh*.55+np.array([head[0],chin,head[2]-.005])*.45
-body=np.array([v.co for v in me.vertices]);tor=[pv(Vector(p)) for p in body if abs(p[2]-hips[1]-.08)<.02 and abs(p[0]-hips[0])<.09];hips[2]=np.mean([(min(q[2] for q in tor)+max(q[2] for q in tor))/2])
-top=max(p[2] for p in body);lerp=lambda a,b,t:a+(b-a)*t
+body=np.array([v.co for v in me.vertices]);tor=[pv(Vector(p)) for p in body if abs(p[2]-hips[1]-.08)<.02 and abs(p[0]-hips[0])<.09];hips[2]=(min(q[2] for q in tor)+max(q[2] for q in tor))/2 if tor else hips[2]
+top=max([p[2] for p in body if np.hypot(p[0]-hx,-p[1]-hz)<wide] or [chin+.13]);lerp=lambda a,b,t:a+(b-a)*t
 sp=lerp(hips,sh,.33);ch=lerp(hips,sh,.66)
-B=[('hips',None,hips,sp),('spine','hips',sp,ch),('chest','spine',ch,neck),('head','chest',neck,np.array([head[0],top,neck[2]]))]
+B=[('still',None,np.array([0,-.5,0]),np.array([0,-.44,0])),('hips','still',hips,sp),('spine','hips',sp,ch),('chest','spine',ch,neck),('head','chest',neck,np.array([head[0],top,neck[2]]))]
 for s in 'LR':
     wr,hand=J['wrist'+s],(J['index'+s]+J['pinky'+s])/2;hand=wr+(hand-wr)*1.9
     B+=[('upper'+s,'chest',J['shoulder'+s],J['elbow'+s]),('fore'+s,'upper'+s,J['elbow'+s],wr),('hand'+s,'fore'+s,wr,hand),
@@ -122,17 +124,16 @@ for v in me.vertices:
     for q in v.groups:
         if q.group in gi:W[v.index,gi[q.group]]=q.weight
 P=np.array([pv(v.co) for v in me.vertices]);none=W.sum(1)<1e-4;print('unweighted',none.sum())
-D=np.stack([[near(p,b[2],b[3]) for b in B] for p in P])
+D=np.stack([[near(p,b[2],b[3]) for b in B] for p in P]);D[:,0]=9;W[:,0]=0
 W[none]=0;W[np.flatnonzero(none),D[none].argmin(1)]=1
 from scipy.sparse import coo_matrix
-from scipy.sparse.csgraph import dijkstra
+from scipy.sparse.csgraph import dijkstra,connected_components
 ed=np.array([e.vertices[:] for e in me.edges]);ln=np.linalg.norm(P[ed[:,0]]-P[ed[:,1]],axis=1);G=coo_matrix((ln,(ed[:,0],ed[:,1])),shape=(len(P),)*2).tocsr()
 ix=names.index;loose={};LOW={}
 for s_ in 'LR':
     el,wr,sho=J['elbow'+s_],J['wrist'+s_],J['shoulder'+s_];hand=B[ix('hand'+s_)][3];mid=(el+wr)/2;Lf,Lh,Lu=np.linalg.norm(el-wr),np.linalg.norm(hand-wr),np.linalg.norm(sho-el)
     seed=[i for i in range(len(P)) if near(P[i],mid-(wr-el)*.12,mid+(wr-el)*.12)<.035 and D[i].argmin()==ix('fore'+s_)]
     if seed: # only the forearm's own patch, never cloth that happens to be close
-        from scipy.sparse.csgraph import connected_components
         _,cc=connected_components(G[seed][:,seed],directed=False);seed=[q for q,k in zip(seed,cc) if k==np.bincount(cc).argmax()]
     g=dijkstra(G,directed=False,indices=seed,min_only=True) if seed else np.full(len(P),9.)
     low=g<Lf*.5+Lh+.035;up=g<Lf*.5+Lu+.02
@@ -144,7 +145,17 @@ for s_ in 'LR':
     W[np.ix_(own,[k for k in range(len(B)) if k not in keep])]=0;bad=own&(W.sum(1)<1e-4);W[bad,ix('fore'+s_)]=1
     # is anything that is not arm still attached to the hand?
     far=[i for i in np.flatnonzero(low&(g>Lf*.5)&(along>.6)) if near(P[i],wr,hand)>.06];print('  stray at',np.array([P[i] for i in far[:40:5]]).round(3).tolist(),'wrist',wr.round(3).tolist(),'hand',hand.round(3).tolist(),'Lf',round(float(Lf),3));loose[s_]=len(seed)>8 and len(far)<12;print('arm',s_,'seeds',len(seed),'reaches',low.sum(),'stray',len(far),'free',loose[s_])
-none=W.sum(1)<1e-4;arms=[k for k,b in enumerate(B) if b[0][:-1] in('upper','fore','hand')];D2=D.copy();D2[:,arms]=9;W[np.flatnonzero(none),D2[none].argmin(1)]=1;W/=W.sum(1,keepdims=True)
+# Anything that is not joined to the person rests on the ground: pets, and things they set down.
+nc,piece=connected_components(G,directed=False) if True else (1,None);mine=piece[np.argmin(np.linalg.norm(P-ch,axis=1))]
+near_head=piece[np.argmin(np.linalg.norm(P-(head+[0,.02,0]),axis=1))]
+for k in range(nc):
+    q=piece==k
+    if k in(mine,near_head) or q.sum()<8:continue
+    c0_=P[q];lowest=c0_[:,1].min()
+    if lowest<-.3 and q.sum()>60:W[q]=0;W[q,ix('still')]=1;print('  resting piece',q.sum(),c0_.min(0).round(2),c0_.max(0).round(2))
+for box in X.get('still',[]): # a pet that is fused to a leg can be boxed off by hand: x0,x1,y0,y1
+    q=(P[:,0]>box[0])&(P[:,0]<box[1])&(P[:,1]>box[2])&(P[:,1]<box[3]);W[q]=0;W[q,ix('still')]=1
+none=W.sum(1)<1e-4;arms=[0]+[k for k,b in enumerate(B) if b[0][:-1] in('upper','fore','hand')];D2=D.copy();D2[:,arms]=9;W[np.flatnonzero(none),D2[none].argmin(1)]=1;W/=W.sum(1,keepdims=True)
 # colours, now that we know which surface is which
 k0,p0,n0=texels(V,z['N'],F,UV%1,S);tree=cKDTree(np.c_[p0,n0*.012]);c0=T[k0]
 me=ob.data;me.calc_loop_triangles();LV=np.array([l.vertex_index for l in me.loops]);LU=np.array([l.uv[:] for l in me.uv_layers[0].data]);LT=np.array([t.loops[:] for t in me.loop_triangles])
@@ -170,12 +181,12 @@ if HAND:
 import cv2
 t1=np.zeros((TS*2,TS*2,3),np.float32);t1[k1]=c1;_,lb=cv2.distanceTransformWithLabels((~k1).astype(np.uint8),cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL);lut=np.zeros((lb.max()+1,3),np.float32);lut[lb[k1]]=c1;t1=lut[lb]
 print('atlas used',round(k1.mean(),2));T=t1;S=TS*2;img=Image.fromarray((t1.clip(0,1)*255).astype(np.uint8))
-hd=names.index('head');W[P[:,1]>chin+.03]=0;W[P[:,1]>chin+.03,hd]=1  # nothing on the face may bend
+hd=names.index('head');HD=np.array([headish(p,.03) for p in P]);W[HD]=0;W[HD,hd]=1  # nothing on the face may bend
 # An arm must not drag the shirt or shorts, nor the body drag an arm.
 adj=[[] for _ in P]
 for e in me.edges:a,b=e.vertices;adj[a].append(b);adj[b].append(a)
 for _ in range(3):W=np.array([.5*W[i]+.5*W[adj[i]].mean(0) if adj[i] else W[i] for i in range(len(P))])
-W[P[:,1]>chin+.03]=0;W[P[:,1]>chin+.03,hd]=1
+W[HD]=0;W[HD,hd]=1
 top4=np.argsort(-W,1)[:,:4];w4=np.take_along_axis(W,top4,1);w4/=w4.sum(1,keepdims=True)
 # accessories: vertex-coloured, fixed to one bone
 bvh=BVHTree.FromObject(ob,bpy.context.evaluated_depsgraph_get()) if False else BVHTree.FromPolygons([b3(p) for p in P],[tuple(p.vertices) for p in me.polygons])
@@ -233,7 +244,7 @@ lo=P.min(0);span=float((P.max(0)-lo).max());bio=io.BytesIO();img.resize((TS,TS),
 A=[('p',np.round((P[vi]-lo)/span*65535).astype('<u2')),('n',np.round(VN[vi]*127).astype('i1')),('u',np.array(vu).astype('<u2')),('b',top4[vi].astype('u1')),('w',np.round(w4[vi]*255).astype('u1')),('i',np.array(idx).astype('<u2'))]
 if EF:
     e=np.concatenate(EP);A+=[('ep',np.round((e-lo)/span*65535).clip(0,65535).astype('<u2')),('ec',np.round(np.concatenate(EC)*255).astype('u1')),('ei',np.array(EF).ravel().astype('<u2'))]
-A.append(('t',np.frombuffer(bio.getvalue(),'u1')));off=0;H={'lo':lo.round(5).tolist(),'span':round(span,5),'bones':[[n,names.index(p) if p else -1,*np.round(a,4).tolist(),*np.round(b,4).tolist()] for n,p,a,b in B],'extraBone':names.index('chest'),'wave':X.get('wave') or next((q for q in sorted('LR',key=lambda q:J['wrist'+q][1]) if loose[q]),''),'parts':{}}
+A.append(('t',np.frombuffer(bio.getvalue(),'u1')));off=0;H={'lo':lo.round(5).tolist(),'span':round(span,5),'bones':[[n,names.index(p) if p else -1,*np.round(a,4).tolist(),*np.round(b,4).tolist()] for n,p,a,b in B],'extraBone':names.index('chest'),'view':round(-float(z['p'][0]),4),'hello':X['wave'] if len(X.get('wave',''))>1 or loose.get(X.get('wave')) else 'nod','parts':{}}
 blob=b''
 for n,a in A:
     while len(blob)%4:blob+=b'\0'

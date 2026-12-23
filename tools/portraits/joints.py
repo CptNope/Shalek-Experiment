@@ -11,14 +11,14 @@ def view(az):
     from numba import njit
     return P,X[:,2],im,zb,sc
 from importlib import util
-src=open('/home/claude/alex/paint.py').read();i=src.index('@njit');j=src.index('def cam(p)');ns={'np':np};exec('from numba import njit\n'+src[i:j].replace('(cache=True)',''),ns)
+import os;HERE=os.path.dirname(os.path.abspath(__file__));src=open(os.path.join(HERE,'paint.py')).read();i=src.index('@njit');j=src.index('def cam(p)');ns={'np':np};exec('from numba import njit\n'+src[i:j].replace('(cache=True)',''),ns)
 def render(az):
     P,Z,im,_,sc=view(az);zb,fi,ba=ns['raster'](P,Z,F,S,S);k=fi>=0;t=F[fi[k]];b=ba[k];w=np.c_[b,1-b.sum(1)]
     uv=(UV[t]*w[...,None]).sum(1);im[k]=T[np.clip(((1-uv[:,1]%1)*TS).astype(int),0,TS-1),np.clip((uv[:,0]%1*TS).astype(int),0,TS-1)]
     n=(N[t]*w[...,None]).sum(1);im[k]*=(.75+.28*np.clip(n@np.array([-.3,.6,.7]),0,1))[:,None];return Image.fromarray(im.clip(0,255).astype(np.uint8)),sc
 class Q(http.server.SimpleHTTPRequestHandler):
     def log_message(*a):pass
-srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Q,directory='/home/claude/pose'));threading.Thread(target=srv.serve_forever,daemon=True).start()
+srv=http.server.ThreadingHTTPServer(('127.0.0.1',0),functools.partial(Q,directory=os.environ.get('POSE',HERE)));threading.Thread(target=srv.serve_forever,daemon=True).start()
 AZ=[0,.5,-.5];got=[]
 with sync_playwright() as p:
     b=p.chromium.launch(executable_path='/usr/bin/google-chrome',args=['--no-sandbox','--use-angle=swiftshader','--enable-unsafe-swiftshader']);pg=b.new_page();pg.on('pageerror',lambda e:print('ERR',str(e)[:200]));pg.goto(f'http://127.0.0.1:{srv.server_port}/pose.html')

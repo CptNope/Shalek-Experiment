@@ -34,7 +34,9 @@ The six locations have 16, 16, 10, 11, 12 and 11 placements respectively. The mo
 
 People greet you when you visit a location or open a portrait. In between they wave now and then, shift their weight and turn to talk to the person beside them. Wind moves the trees and the flag, the tissue swells slowly and bright pulses run down the lava.
 
-The portrait tour includes 35 people and three sports variants. The static references are the original illustrations from [Shalek Lab](https://shaleklab.com/), credited to their respective creators. Paths in `src/illustrations/sources.json` are relative to `https://shaleklab.com/wp-content/uploads/`. The page fetches each illustration when you open a comparison. Run `node build.cjs --standalone map.html` for a single file with everything embedded. All movement and rotation use the same jointed meshes as the island view.
+Portraits use separate figures made from the drawings with TRELLIS.2, Blender and MediaPipe. [How the portraits are made](tools/portraits/README.md) explains each step. Link to one person with their first name, such as `#alex`, or their drawing number, such as `#portrait-35`.
+
+The portrait tour includes 35 people and three sports variants. The static references are the original illustrations from [Shalek Lab](https://shaleklab.com/), credited to their respective creators. Paths in `src/illustrations/sources.json` are relative to `https://shaleklab.com/wp-content/uploads/`. The page fetches each illustration when you open a comparison. Run `node build.cjs --standalone map.html` for a single file with everything embedded.
 
 ## Development
 
@@ -50,6 +52,7 @@ Open `index.html` locally to preview the standalone viewer. GitHub Pages serves 
 
 - `src/scene.js` contains the models, lighting, shaders, animation and controls.
 - `src/team.mjs` defines the characters, poses, movement and close-up camera. The sculpted surfaces use `src/figure-forms.mjs` and `src/portrait-hair.mjs`. Pose landmarks and default viewing angles live in `src/portrait-poses.mjs`. Each row of `src/placements.json` is a group of [wardrobe index, X, Z, ground height, yaw] entries.
+- `src/portrait-body.mjs` loads and moves the portrait figures in `src/people/`. `tools/portraits/` makes them.
 - `src/marine-motion.mjs` defines swimming routes and calculates body orientation from motion.
 - `src/viewer.html.in` contains the viewer layout and styles.
 - `src/landmarks.py` sculpts the tumour, stromal tissue, lava, dendritic cells and tree crowns in Blender 5.1 and writes `src/landmarks.json` with an editable `src/Landmarks.blend`. Run it with `blender --background --python src/landmarks.py`, or `pip install bpy` and `python src/landmarks.py`. `src/landmarks.mjs` places the results and paints the flowing lava.

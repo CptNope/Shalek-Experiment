@@ -1,0 +1,46 @@
+# How the portraits are made
+
+Each portrait in `src/people/` starts from one flat drawing and ends as a small animated figure. File names are drawing numbers, the same ones `#portrait-8` uses. The browser downloads a figure the first time someone opens it. If that fails, the hand-built map figure stands in.
+
+## Steps
+
+1. **Shape.** [TRELLIS.2](https://github.com/microsoft/TRELLIS.2) turns the drawing into a rough 3D model. It runs in ComfyUI on a laptop with an 8 GB graphics card, about 90 seconds each. Each person gets two takes, and the better one is picked by eye.
+2. **Paint.** `paint.py` finds the angle the artist drew from, lines up the eyes, nose and mouth, and paints the drawing back onto the model. The model's own colours come out very dark, so they are only used as hints. Sides the drawing can't show borrow colour from the nearest painted surface, measured by walking over the body.
+3. **Touch up.** `grid.py` shows four measured views. Spots hidden behind a pet or a sleeve get a colour by hand in `people/<number>.json`, and `touch.py` applies it.
+4. **Joints.** `joints.py` finds shoulders, elbows, knees and so on with MediaPipe, from three angles at once.
+5. **Rig and shrink.** `rig.py` runs in Blender. It cuts the model to 14,000 triangles (18,000 with pets), bakes a 1024-pixel WebP picture, attaches the surface to a skeleton, and writes one compact file.
+
+Movement is not stored in the files. `src/portrait-body.mjs` moves every skeleton with the same code: breathing, shifting weight, looking around and greeting.
+
+## Settings for each person
+
+`people/<number>.json` may hold:
+
+| Setting | Meaning |
+|---|---|
+| `wave` | `L` or `R` raises that hand. `upL` or `upR` moves a hand that is already up. `ride` and `run` are for the snowboarders and the runner. Without it, the person nods. |
+| `free` | Hands to cut loose from a hip or pocket before waving |
+| `faces` | Triangles to keep |
+| `touch` | Colour fixes. `touch.py` explains the format. |
+| `still` | Boxes that never move, for a pet joined to a leg |
+| `sunglasses` | Hangs a pair on the collar (Alex) |
+
+## Run it again
+
+```sh
+pip install bpy trimesh opencv-python numba scipy pillow playwright
+export POSE=<folder with pose.html, face.html and node_modules/@mediapipe>
+python3 paint.py model.glb drawing.png work/08
+cp people/8.json work/08_extra.json
+python3 touch.py work/08
+python3 joints.py work/08_fit.npz work/08_tex.png work/08_joints.json
+python3 rig.py work/08 ../../src/people/8.bin 18000
+```
+
+Set `TRUST=1` for `paint.py` when someone holds a pet or prop, `TILT=1` for a drawing that leans, and `PAIRS` to match points by hand when no face is found.
+
+## Known limits
+
+- Fingers move together, and a sleeve stretches a little on a big wave.
+- Backs are a best guess, because nobody drew them.
+- Small print and thin lines, such as a drinking straw or racket strings, are lost.

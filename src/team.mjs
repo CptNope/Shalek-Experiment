@@ -849,6 +849,8 @@ export function makeTeam(scene,paper=null){
  shade.scale.set(.379,.208,1);shade.rotation.x=-PI/2;shade.position.set(.044,.001,-.029)
  plinth.add(shade)
 
+ // Height of each drawing in units of the person's scale, where it differs.
+ const stature={22:1.911,35:1.364,36:1.775}
  // On the map, each person keeps the same slots until the set on screen changes,
  // so a frame can refresh just a `share` of them.
  let cast='',cursor=0
@@ -862,10 +864,10 @@ export function makeTeam(scene,paper=null){
    // The empty stage waits briefly for a figure that is still on its way.
    for(const mesh of Object.values(large))mesh.visible=false
    if(selected.figure){
-    const {mesh,move}=selected.figure,h=selected.height*1.845
+    const {mesh,move,view}=selected.figure,h=selected.height*(stature[selected.id]||1.845)
     if(!mesh.parent)studio.add(mesh)
-    move(time,(time-(selected.helloAt??1e9))%18)
-    mesh.scale.setScalar(h);mesh.position.set(selected.x,selected.y+h/2,selected.z);mesh.rotation.y=selected.facing
+    move(time,(time-(selected.helloAt??1e9))%18,selected.matched)
+    mesh.scale.setScalar(h);mesh.position.set(selected.x,selected.y+h/2,selected.z);mesh.rotation.y=selected.facing+selected.angle-view
     mesh.updateMatrix();mesh.updateMatrixWorld(true)
    }
    cast='';return
@@ -930,7 +932,7 @@ export function makeTeam(scene,paper=null){
   lamp.position.copy(lamp.target.position).add(vec(-2.2,3.8,2.7))
   const focus=vec(actor.x,actor.y+((actor.id===35?.705:.81)-.081*tilt)*r,actor.z)
   const upper=vec().setFromMatrixPosition(actor.head.matrixWorld)
-  if(actor.figure||actor.loading){upper.set(actor.x,actor.y+1.66*r,actor.z);if(actor.figure){const x=actor.figure.face*r*1.845;upper.x+=x*cos(actor.facing);upper.z-=x*sin(actor.facing)}}
+  if(actor.figure||actor.loading){upper.set(actor.x,actor.y+((stature[actor.id]||1.845)-.185)*r,actor.z);if(actor.figure){const [x,z]=actor.figure.face.map(v=>v*r*(stature[actor.id]||1.845)),a=actor.facing+actor.angle-actor.figure.view;upper.x+=x*cos(a)+z*sin(a);upper.z+=z*cos(a)-x*sin(a)}}
   upper.y-=.158*r
   focus.lerp(upper,detail)
   const heading=angle+actor.facing

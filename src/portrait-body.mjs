@@ -33,29 +33,51 @@ export async function figure(buffer,paint){
   g.setAttribute('position',new T.BufferAttribute(place(parts.ep),3));g.setAttribute('color',new T.BufferAttribute(c,3));g.setIndex(new T.BufferAttribute(parts.ei,1));g.computeVertexNormals()
   const extra=new T.Mesh(g,paint({vertexColors:true})),bone=list[head.extraBone];g.translate(...rest[bone.name].at.toArray().map(v=>-v));extra.castShadow=true;extra.frustumCulled=false;bone.add(extra)
  }
- return {mesh,face:rest.head.to.x+rest.head.at.x,move:motion(bones,rest,head.wave),dispose(){geo.dispose();map.dispose();mesh.material.dispose()}}
+ return {mesh,view:head.view,face:[rest.head.at.x+rest.head.to.x,rest.head.at.z+rest.head.to.z],move:motion(bones,rest,head.hello),dispose(){geo.dispose();map.dispose();mesh.material.dispose()}}
 }
 
-function motion(bones,rest,free){
+function motion(bones,rest,hello_){
  const q=new T.Quaternion(),e=new T.Euler(),front=V(0,0,1),goal=V(),dir={}
  for(const k in rest)dir[k]=rest[k].to.clone().normalize()
  const turn=(k,x,y,z)=>bones[k].quaternion.setFromEuler(e.set(x,y,z))
  const legs=['L','R'].map(s=>({s,long:rest['thigh'+s].at.y-rest['foot'+s].at.y}))
- // `free` names the arm that can wave; it is empty when both hands are busy.
- const arm=free||'R',side=arm==='L'?1:-1,home=bones.hips.position.clone()
+ // Greetings: 'L' or 'R' raises that hand, 'upL' or 'upR' moves one already raised, 'nod' is for busy hands.
+ // 'ride' and 'run' also nod: they are for people drawn on a snowboard or mid-stride.
+ const raised=hello_.startsWith('up'),nods=!/[LR]$/.test(hello_),arm=nods?'R':hello_.at(-1),side=arm==='L'?1:-1,home=bones.hips.position.clone()
  const viaFront=new T.Quaternion().setFromUnitVectors(dir['fore'+arm],front),up=new T.Quaternion(),lift=new T.Quaternion(),bend=new T.Quaternion()
- // `hello` is the time since a greeting began, in seconds.
- return function(t,hello=99){
+ // A run starts from the drawn stride: each arm and leg swings to where its partner was drawn, and back.
+ const angle=k=>Math.atan2(dir[k].z,-dir[k].y),pairs=['thigh','shin','upper','fore'].map(k=>['L','R'].map(s=>({k:k+s,from:angle(k+s),to:angle(k+(s==='L'?'R':'L'))}))).flat()
+ function run(t,still){
+  const at=still?0:t*7.2,mix=(1-Math.cos(at))/2,push=Math.sin(at),lean={}
+  for(const {k,from,to} of pairs){
+   let a=from+(to-from)*mix
+   if(k.startsWith('shin')){const s=k.at(-1),forward=lean['thigh'+s].speed;a-=Math.max(0,forward)*1.05}
+   lean[k]={a,speed:(to-from)*push/Math.max(.2,Math.abs(to-from))}
+   const up=k.startsWith('shin')?'thigh'+k.at(-1):k.startsWith('fore')?'upper'+k.at(-1):0
+   turn(k,-(a-from)+(up?lean[up].a-pairs.find(p=>p.k===up).from:0),0,0)
+  }
+  for(const s of ['L','R'])turn('foot'+s,.25*Math.max(0,lean['shin'+s].speed),0,0)
+  bones.still.position.y=ground+.022*(1-Math.cos(at*2))/2
+  turn('hips',0,-.10*(1-Math.cos(at))/2,0);turn('chest',0,.16*(1-Math.cos(at))/2,0)
+ }
+ const ground=bones.still.position.y
+ // `hello` is the time since a greeting began, in seconds. `still` holds the drawn stride.
+ return function(t,hello=99,still=false){
   const breath=Math.sin(t*1.55),sway=Math.sin(t*.52),drift=Math.sin(t*.31+1.3)
   // Weight moves slowly from foot to foot while both feet stay planted.
   const dx=.0055*sway,dy=-.0012*Math.abs(sway);bones.hips.position.set(home.x+dx,home.y+dy,home.z)
   turn('hips',0,.012*drift,-.010*sway)
   for(const {s,long} of legs){turn('thigh'+s,0,-.012*drift,.010*sway-dx/long);turn('foot'+s,0,0,dx/long)}
   turn('spine',.004*breath,.006*drift,.006*sway);turn('chest',-.011*breath,.008*drift,.008*sway)
-  const wave=!free?0:ease(hello/.75)*(1-ease((hello-2.75)/.85))
-  turn('head',.008*breath+.03*Math.sin(t*.43)-.02*wave,.085*Math.sin(t*.37)+.05*Math.sin(t*.83)-side*.02*wave,-.012*sway+side*.05*wave)
+  const greet=ease(hello/.75)*(1-ease((hello-2.75)/.85)),wave=nods?0:greet,nod=nods?greet*Math.sin(Math.max(0,hello-.2)*5.2):0
+  turn('head',.008*breath+.03*Math.sin(t*.43)-.02*wave+.09*nod,.085*Math.sin(t*.37)+.05*Math.sin(t*.83)-side*.02*wave,-.012*sway+side*.05*wave+(nods?.045*greet:0))
   for(const s of ['L','R']){turn('upper'+s,.006*breath,0,(s==='L'?-1:1)*.007*breath);turn('fore'+s,0,0,0);turn('hand'+s,0,0,0)}
-  if(wave>0){
+  if(hello_==='run')run(t,still)
+  else if(hello_==='ride'&&!still){turn('still',.014*Math.sin(t*.9),.05*Math.sin(t*.45),.045*Math.sin(t*.9+.6));bones.still.position.y=ground+.006+.006*Math.sin(t*1.8)}
+  if(wave>0&&raised){
+   const beat=Math.sin(hello*8.5)*wave
+   turn('fore'+arm,0,0,.13*beat);turn('hand'+arm,0,0,.16*Math.sin(hello*8.5-.5)*wave)
+  }else if(wave>0){
    const beat=Math.sin((hello-.5)*9.5)*ease((hello-.55)/.4)*wave
    goal.set(side*.62,-.62,.42).normalize();lift.setFromUnitVectors(dir['upper'+arm],goal)
    bones['upper'+arm].quaternion.slerp(lift,wave)

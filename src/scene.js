@@ -2505,12 +2505,15 @@ async function fetchFigure(actor){
  }catch(e){console.warn('Portrait of '+actor.name+' could not load, so the map figure stands in.',e)}
  actor.loading=0;dirty=true
 }
+const level=actor=>actor.id===35?.42:.087
 function portraitOf(actor){
  fetchFigure(actor)
  if(!selectedPerson){
-  spin=0;tilt=.087;portraitZoom=0;setPortraitZoom(0)
+  spin=0;portraitZoom=0;setPortraitZoom(0)
  }
- selectedPerson=actor;dirty=true;showMenu(false)
+ // Everyone is drawn near eye level except the snowboarder seen from above.
+ if(!selectedPerson||(actor.id===35)!==(selectedPerson.id===35))tilt=level(actor)
+ selectedPerson=actor;actor.matched=paired;dirty=true;showMenu(false)
  actor.helloAt=time+.45
  const group=roster(actor)
  $('matchDrawing').hidden=!drawings[actor.id]
@@ -2533,7 +2536,7 @@ function portraitOf(actor){
 }
 $('matchDrawing').onclick=()=>{
  paired=!paired
- spin=0;tilt=.087
+ spin=0;tilt=level(selectedPerson)
  portraitOf(selectedPerson)
 }
 // Horizontal position of the face within each original. A fixed anchor keeps
@@ -2598,7 +2601,9 @@ canvas.addEventListener('pointerup',e=>{
 })
 if(location.hash==='#portraits'){paired=true;portraitOf(subjects[0])}
 if(location.hash==='#team'){visit(0);portraitOf(team.groups[0][0])}
-if(location.hash==='#alex'){visit(0);portraitOf(team.all.find(a=>a.id===11))}
+// A portrait can be linked by name, such as #alex, or by drawing number, such as #portrait-35.
+const linked=team.all.find(a=>location.hash==='#portrait-'+a.id)||team.all.find(a=>location.hash.length>1&&location.hash==='#'+a.name.split(' ')[0].toLowerCase())
+if(linked){visit(0);portraitOf(linked)}
 let touches=new Map,dist=0
 const gap=()=>{const [a,b]=touches.values();return hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
 canvas.onpointerdown=e=>{pressAt=!touches.size&&e.button===0?{x:e.clientX,y:e.clientY}:null;canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,e);if(touches.size===2)dist=gap()}
