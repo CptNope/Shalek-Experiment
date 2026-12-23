@@ -10,9 +10,9 @@ An interactive Three.js interpretation of the [Shalek Lab homepage](https://shal
 
 | | Before | Now |
 |---|---|---|
-| Download, compressed | 6.02 MB | 1.38 MB |
+| Download, compressed | 6.02 MB | 1.40 MB |
 | Time until the map is moving, no graphics chip | 8.0 s | 3.0 s |
-| Draw commands, busiest frame | 1,294 | 358 |
+| Draw commands, busiest frame | 1,294 | 324 |
 | Typical frame on a PC with Intel Iris Xe graphics | 62 ms | 29 ms |
 
 ## Controls
