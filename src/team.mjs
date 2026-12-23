@@ -857,6 +857,19 @@ export function makeTeam(scene,paper=null){
   matrix.multiplyMatrices(p.g.matrixWorld,p.m);mesh.setMatrixAt(at,matrix);mesh.instanceMatrix.needsUpdate=true
  }
  function draw(time,selected,focus,width,tall=1,{tiny=false,shadows=true,share=1}={}){
+  for(const o of studio.children)if(o.isSkinnedMesh)o.visible=o===selected?.figure?.mesh
+  if(selected&&(selected.figure||selected.loading>time)){
+   // The empty stage waits briefly for a figure that is still on its way.
+   for(const mesh of Object.values(large))mesh.visible=false
+   if(selected.figure){
+    const {mesh,move}=selected.figure,h=selected.height*1.845
+    if(!mesh.parent)studio.add(mesh)
+    move(time,(time-(selected.helloAt??1e9))%18)
+    mesh.scale.setScalar(h);mesh.position.set(selected.x,selected.y+h/2,selected.z);mesh.rotation.y=selected.facing
+    mesh.updateMatrix();mesh.updateMatrixWorld(true)
+   }
+   cast='';return
+  }
   if(selected){
    for(const mesh of Object.values(large))mesh.count=0
    selected.animate(time,true)
@@ -917,6 +930,7 @@ export function makeTeam(scene,paper=null){
   lamp.position.copy(lamp.target.position).add(vec(-2.2,3.8,2.7))
   const focus=vec(actor.x,actor.y+((actor.id===35?.705:.81)-.081*tilt)*r,actor.z)
   const upper=vec().setFromMatrixPosition(actor.head.matrixWorld)
+  if(actor.figure||actor.loading){upper.set(actor.x,actor.y+1.66*r,actor.z);if(actor.figure){const x=actor.figure.face*r*1.845;upper.x+=x*cos(actor.facing);upper.z-=x*sin(actor.facing)}}
   upper.y-=.158*r
   focus.lerp(upper,detail)
   const heading=angle+actor.facing
@@ -932,5 +946,11 @@ export function makeTeam(scene,paper=null){
   camera.updateProjectionMatrix()
   return 2*size*w/h
  }
- return {groups,all,greet,draw,studio,camera,poseCamera}
+ const figurePaint=options=>{
+  const m=new T.MeshLambertMaterial(options);m.onBeforeCompile=material.onBeforeCompile
+  // A little of the drawing's own colour shows through, so faces stay bright in shade.
+  if(options.map){m.emissiveMap=options.map;m.emissive.set(0x3c3a38)}
+  m.customProgramCacheKey=()=>'figure'+!!options.map;return m
+ }
+ return {groups,all,greet,draw,studio,camera,poseCamera,figurePaint}
 }

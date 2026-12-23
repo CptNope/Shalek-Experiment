@@ -4,6 +4,7 @@ import {makePace,levels} from './pace.mjs'
 import {makeClock,ease} from './clock.mjs'
 import {lighter,triangles} from './lighter.mjs'
 import shade from './shade.json'
+import {figure} from './portrait-body.mjs'
 import {campus,pads} from './buildings.mjs'
 import * as landmark from './landmarks.mjs'
 import * as T from 'three'
@@ -2493,7 +2494,19 @@ function setPortraitZoom(value){
  dirty=true
 }
 $('faceZoom').onclick=()=>setPortraitZoom(portraitTarget<.5?1:0)
+// Figures made from the drawings, fetched the first time each person is opened.
+const figures=FIGURES
+async function fetchFigure(actor){
+ const url=figures[actor.id];if(!url||actor.asked)return
+ actor.asked=true;actor.loading=time+3
+ try{
+  const bytes=url.startsWith('data:')?Uint8Array.from(atob(url.slice(url.indexOf(',')+1)),c=>c.charCodeAt(0)).buffer:await fetch(url).then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()})
+  actor.figure=await figure(bytes,team.figurePaint);actor.helloAt=time+.45
+ }catch(e){console.warn('Portrait of '+actor.name+' could not load, so the map figure stands in.',e)}
+ actor.loading=0;dirty=true
+}
 function portraitOf(actor){
+ fetchFigure(actor)
  if(!selectedPerson){
   spin=0;tilt=.087;portraitZoom=0;setPortraitZoom(0)
  }
@@ -2585,6 +2598,7 @@ canvas.addEventListener('pointerup',e=>{
 })
 if(location.hash==='#portraits'){paired=true;portraitOf(subjects[0])}
 if(location.hash==='#team'){visit(0);portraitOf(team.groups[0][0])}
+if(location.hash==='#alex'){visit(0);portraitOf(team.all.find(a=>a.id===11))}
 let touches=new Map,dist=0
 const gap=()=>{const [a,b]=touches.values();return hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
 canvas.onpointerdown=e=>{pressAt=!touches.size&&e.button===0?{x:e.clientX,y:e.clientY}:null;canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,e);if(touches.size===2)dist=gap()}

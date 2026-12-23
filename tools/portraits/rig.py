@@ -1,0 +1,243 @@
+"""Blender: shrink, skeleton, accessories, compact file.
+python3 rig.py <prefix> <out.bin> [faces] [texture size] — reads <prefix>_fit.npz, _tex.png, _joints.json, _extra.json"""
+import bpy,bmesh,sys,json,io,struct,numpy as np
+from mathutils import Vector,Matrix
+from mathutils.bvhtree import BVHTree
+from PIL import Image
+pre,out=sys.argv[1:3];FACES=int(sys.argv[3]) if len(sys.argv)>3 else 14000;TS=int(sys.argv[4]) if len(sys.argv)>4 else 1024
+z=np.load(pre+'_fit.npz');V,F,UV=z['V'],z['F'],z['UV'];J={k:np.array(v) for k,v in json.load(open(pre+'_joints.json')).items()}
+try:X=json.load(open(pre+'_extra.json'))
+except FileNotFoundError:X={}
+img=Image.open(pre+'_tex.png').convert('RGB');T=np.asarray(img).astype(np.float32)/255;S=T.shape[0]
+bpy.ops.wm.read_factory_settings(use_empty=True)
+b3=lambda p:Vector((p[0],-p[2],p[1]))  # viewer (y up, facing +z) to Blender (z up, facing -y)
+me=bpy.data.meshes.new('body');me.from_pydata([b3(v) for v in V],[],F.tolist());l=me.uv_layers.new(name='uv');l.data.foreach_set('uv',UV[F.ravel()].astype(np.float32).ravel())
+ob=bpy.data.objects.new('body',me);bpy.context.scene.collection.objects.link(ob);bpy.context.view_layer.objects.active=ob;ob.select_set(True)
+bm=bmesh.new();bm.from_mesh(me);bmesh.ops.remove_doubles(bm,verts=bm.verts,dist=1e-5);uvl=bm.loops.layers.uv.active
+def colour(f):
+    u=sum(l[uvl].uv.x for l in f.loops)/len(f.loops);v=sum(l[uvl].uv.y for l in f.loops)/len(f.loops);return T[min(S-1,int((1-v%1)*S)),min(S-1,int(u%1*S))]
+def lab(c):
+    c=np.where(c>.04045,((c+.055)/1.055)**2.4,c/12.92);m=np.array([[.4124,.3576,.1805],[.2126,.7152,.0722],[.0193,.1192,.9505]])@c/np.array([.9505,1,1.089]);f=np.where(m>.008856,np.cbrt(m),7.787*m+16/116);return np.array([116*f[1]-16,500*(f[0]-f[1]),200*(f[1]-f[2])])
+def near(p,a,b):
+    t=np.clip((p-a)@(b-a)/max(1e-9,(b-a)@(b-a)),0,1);return np.linalg.norm(p-a-t*(b-a))
+pv=lambda v:np.array([v.x,v.z,-v.y])
+HAND={}
+def free(side):
+    """Cut a bare hand loose where it is fused to clothing, and close both openings."""
+    el,wr=J['elbow'+side],J['wrist'+side];tip=(J['index'+side]+J['pinky'+side])/2;tip=tip+(tip-wr)*.9;mid=(el+wr)/2
+    near_f=[f for f in bm.faces if near(pv(f.calc_center_median()),mid,tip)<.085]
+    arm=[lab(colour(f)) for f in near_f if near(pv(f.calc_center_median()),mid,wr)<.03]
+    if len(arm)<40:return 0
+    ref=np.median(arm,0);HAND[side]=ref;skin=set();other=set()
+    for f in near_f:
+        d=lab(colour(f))-ref;(skin if abs(d[1])+abs(d[2])<16 and abs(d[0])<30 else other).add(f)
+    for _ in range(8): # tidy ragged edges
+        for f in near_f:
+            n=[g for e in f.edges for g in e.link_faces if g is not f];s=sum(g in skin for g in n)
+            if f in skin and s<=1:skin.discard(f);other.add(f)
+            elif f in other and s>=2 and len(n)==3 and all(g in skin or g in other for g in n):other.discard(f);skin.add(f)
+    # islands: the hand is one patch joined to the forearm, and everything else is clothing
+    start=[f for f in skin if near(pv(f.calc_center_median()),mid,wr)<.03];got=set(start);st=start[:]
+    while st:
+        for e in st.pop().edges:
+            for g in e.link_faces:
+                if g in skin and g not in got:got.add(g);st.append(g)
+    other|=skin-got;skin=got
+    rest=other.copy();big=set()
+    while rest:
+        st=[rest.pop()];p=set(st)
+        while st:
+            for e in st.pop().edges:
+                for g in e.link_faces:
+                    if g in rest:rest.discard(g);p.add(g);st.append(g)
+        if len(p)<120 and not any(g not in skin and g not in p for f in p for e in f.edges for g in e.link_faces):skin|=p;other-=p
+    cut=[e for e in bm.edges if len(e.link_faces)==2 and (e.link_faces[0] in skin)!=(e.link_faces[1] in skin) and (e.link_faces[0] in other or e.link_faces[1] in other)]
+    if not cut:return 0
+    bmesh.ops.split_edges(bm,edges=cut)
+    hole=[e for e in bm.edges if e.is_boundary];r=bmesh.ops.holes_fill(bm,edges=hole,sides=0);r=bmesh.ops.triangulate(bm,faces=r['faces'])
+    for f in r['faces']:
+        q=[l for e in f.edges for g in e.link_faces if g is not f and g not in r['faces'] for l in g.loops]
+        if q:
+            for l in f.loops:l[uvl].uv=q[0][uvl].uv
+    return len(cut)
+print('cuts',{s:free(s) for s in X.get('free',['L','R'])})
+# floating scraps
+bm.verts.index_update();seen=set();parts=[]
+for v in bm.verts:
+    if v.index in seen:continue
+    st=[v];seen.add(v.index);c=[]
+    while st:
+        x=st.pop();c.append(x)
+        for e in x.link_edges:
+            y=e.other_vert(x)
+            if y.index not in seen:seen.add(y.index);st.append(y)
+    parts.append(c)
+print('pieces',sorted(map(len,parts),reverse=True)[:6]);bmesh.ops.delete(bm,geom=[v for c in parts if len(c)<60 for v in c],context='VERTS')
+bmesh.ops.recalc_face_normals(bm,faces=bm.faces);bm.to_mesh(me);bm.free()
+# keep detail where people look
+g=ob.vertex_groups.new(name='w');chin=J['mouthL'][1]*.5+J['mouthR'][1]*.5-.05
+for v in me.vertices:
+    p=pv(v.co);d=min(near(p,J['wrist'+s],J['index'+s]) for s in 'LR');g.add([v.index],.2 if p[1]>chin else .45 if d<.045 else 1,'REPLACE')
+m=ob.modifiers.new('d','DECIMATE');m.ratio=FACES/len(me.polygons);m.use_collapse_triangulate=True;m.vertex_group='w';m.vertex_group_factor=.45;bpy.ops.object.modifier_apply(modifier='d');ob.vertex_groups.clear();me=ob.data
+# A fresh unwrap for the small mesh, with more room for the face; colours come from the nearest painted spot.
+from numba import njit
+from scipy.spatial import cKDTree
+src=open('/home/claude/alex/paint.py').read();ns={'np':np,'njit':njit};exec(src[src.index('@njit'):src.index('def cam(p)')].replace('(cache=True)',''),ns);raster=ns['raster']
+def texels(P3,N3,F3,U3,n):
+    _,fi,ba=raster(np.stack([U3[:,0]*n,(1-U3[:,1])*n],1),np.zeros(len(U3)),F3,n,n);k=fi>=0;t=F3[fi[k]];w=np.c_[ba[k],1-ba[k].sum(1)][...,None];nn=(N3[t]*w).sum(1);nn/=np.linalg.norm(nn,axis=1,keepdims=True)+1e-9;return k,(P3[t]*w).sum(1),nn
+bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.smart_project(angle_limit=1.15,island_margin=.003,area_weight=.3);bpy.ops.object.mode_set(mode='OBJECT')
+bm=bmesh.new();bm.from_mesh(me);ul=bm.loops.layers.uv.active;done=set();bm.faces.ensure_lookup_table()
+for f in bm.faces: # scale each island that lies on the head
+    if f.index in done:continue
+    st=[f];done.add(f.index);isl=[]
+    while st:
+        a=st.pop();isl.append(a)
+        for l in a.loops:
+            r=l.link_loop_radial_next
+            if r is not l and r.face.index not in done and (l[ul].uv-r.link_loop_next[ul].uv).length<1e-6 and (l.link_loop_next[ul].uv-r[ul].uv).length<1e-6:done.add(r.face.index);st.append(r.face)
+    y=np.mean([a.calc_center_median().z for a in isl]);q=2.7 if y>chin else 1
+    for a in isl:
+        for l in a.loops:l[ul].uv*=q
+bm.to_mesh(me);bm.free()
+bpy.ops.object.mode_set(mode='EDIT');bpy.ops.mesh.select_all(action='SELECT');bpy.ops.uv.select_all(action='SELECT');bpy.ops.uv.pack_islands(margin=.004,rotate=True);bpy.ops.object.mode_set(mode='OBJECT')
+me=ob.data
+# skeleton
+c=lambda a,b:(J[a]+J[b])/2
+hips=c('hipL','hipR');sh=c('shoulderL','shoulderR');head=c('earL','earR');neck=sh*.55+np.array([head[0],chin,head[2]-.005])*.45
+body=np.array([v.co for v in me.vertices]);tor=[pv(Vector(p)) for p in body if abs(p[2]-hips[1]-.08)<.02 and abs(p[0]-hips[0])<.09];hips[2]=np.mean([(min(q[2] for q in tor)+max(q[2] for q in tor))/2])
+top=max(p[2] for p in body);lerp=lambda a,b,t:a+(b-a)*t
+sp=lerp(hips,sh,.33);ch=lerp(hips,sh,.66)
+B=[('hips',None,hips,sp),('spine','hips',sp,ch),('chest','spine',ch,neck),('head','chest',neck,np.array([head[0],top,neck[2]]))]
+for s in 'LR':
+    wr,hand=J['wrist'+s],(J['index'+s]+J['pinky'+s])/2;hand=wr+(hand-wr)*1.9
+    B+=[('upper'+s,'chest',J['shoulder'+s],J['elbow'+s]),('fore'+s,'upper'+s,J['elbow'+s],wr),('hand'+s,'fore'+s,wr,hand),
+        ('thigh'+s,'hips',J['hip'+s]-[0,.02,0],J['knee'+s]),('shin'+s,'thigh'+s,J['knee'+s],J['ankle'+s]),('foot'+s,'shin'+s,J['ankle'+s],J['toe'+s])]
+ad=bpy.data.armatures.new('a');ar=bpy.data.objects.new('a',ad);bpy.context.scene.collection.objects.link(ar);bpy.context.view_layer.objects.active=ar;ob.select_set(False);ar.select_set(True);bpy.ops.object.mode_set(mode='EDIT')
+for n,p,a,b in B:
+    e=ad.edit_bones.new(n);e.head=b3(a);e.tail=b3(b)
+    if p:e.parent=ad.edit_bones[p]
+bpy.ops.object.mode_set(mode='OBJECT');ob.select_set(True);bpy.context.view_layer.objects.active=ar;bpy.ops.object.parent_set(type='ARMATURE_AUTO')
+names=[b[0] for b in B];W=np.zeros((len(me.vertices),len(B)),np.float32);gi={g.index:names.index(g.name) for g in ob.vertex_groups if g.name in names}
+for v in me.vertices:
+    for q in v.groups:
+        if q.group in gi:W[v.index,gi[q.group]]=q.weight
+P=np.array([pv(v.co) for v in me.vertices]);none=W.sum(1)<1e-4;print('unweighted',none.sum())
+D=np.stack([[near(p,b[2],b[3]) for b in B] for p in P])
+W[none]=0;W[np.flatnonzero(none),D[none].argmin(1)]=1
+from scipy.sparse import coo_matrix
+from scipy.sparse.csgraph import dijkstra
+ed=np.array([e.vertices[:] for e in me.edges]);ln=np.linalg.norm(P[ed[:,0]]-P[ed[:,1]],axis=1);G=coo_matrix((ln,(ed[:,0],ed[:,1])),shape=(len(P),)*2).tocsr()
+ix=names.index;loose={};LOW={}
+for s_ in 'LR':
+    el,wr,sho=J['elbow'+s_],J['wrist'+s_],J['shoulder'+s_];hand=B[ix('hand'+s_)][3];mid=(el+wr)/2;Lf,Lh,Lu=np.linalg.norm(el-wr),np.linalg.norm(hand-wr),np.linalg.norm(sho-el)
+    seed=[i for i in range(len(P)) if near(P[i],mid-(wr-el)*.12,mid+(wr-el)*.12)<.035 and D[i].argmin()==ix('fore'+s_)]
+    if seed: # only the forearm's own patch, never cloth that happens to be close
+        from scipy.sparse.csgraph import connected_components
+        _,cc=connected_components(G[seed][:,seed],directed=False);seed=[q for q,k in zip(seed,cc) if k==np.bincount(cc).argmax()]
+    g=dijkstra(G,directed=False,indices=seed,min_only=True) if seed else np.full(len(P),9.)
+    low=g<Lf*.5+Lh+.035;up=g<Lf*.5+Lu+.02
+    W[~low,ix('fore'+s_)]=0;W[~low,ix('hand'+s_)]=0;W[~up,ix('upper'+s_)]=0
+    LOW[s_]=low
+    # the lower arm belongs to the arm alone
+    along=np.array([(p-el)@(wr-el)/Lf**2 for p in P]);own=low&(along>.12)
+    keep=[ix('upper'+s_),ix('fore'+s_),ix('hand'+s_)]
+    W[np.ix_(own,[k for k in range(len(B)) if k not in keep])]=0;bad=own&(W.sum(1)<1e-4);W[bad,ix('fore'+s_)]=1
+    # is anything that is not arm still attached to the hand?
+    far=[i for i in np.flatnonzero(low&(g>Lf*.5)&(along>.6)) if near(P[i],wr,hand)>.06];print('  stray at',np.array([P[i] for i in far[:40:5]]).round(3).tolist(),'wrist',wr.round(3).tolist(),'hand',hand.round(3).tolist(),'Lf',round(float(Lf),3));loose[s_]=len(seed)>8 and len(far)<12;print('arm',s_,'seeds',len(seed),'reaches',low.sum(),'stray',len(far),'free',loose[s_])
+none=W.sum(1)<1e-4;arms=[k for k,b in enumerate(B) if b[0][:-1] in('upper','fore','hand')];D2=D.copy();D2[:,arms]=9;W[np.flatnonzero(none),D2[none].argmin(1)]=1;W/=W.sum(1,keepdims=True)
+# colours, now that we know which surface is which
+k0,p0,n0=texels(V,z['N'],F,UV%1,S);tree=cKDTree(np.c_[p0,n0*.012]);c0=T[k0]
+me=ob.data;me.calc_loop_triangles();LV=np.array([l.vertex_index for l in me.loops]);LU=np.array([l.uv[:] for l in me.uv_layers[0].data]);LT=np.array([t.loops[:] for t in me.loop_triangles])
+LP=np.array([pv(v.co) for v in me.vertices])[LV];LN=np.array([[v.normal.x,v.normal.z,-v.normal.y] for v in me.vertices])[LV]
+k1,p1,n1=texels(LP,LN,LT,LU,TS*2);q0,q1=np.c_[p0,n0*.012],np.c_[p1,n1*.012]
+def fetch(tr,cs,q):
+    d,i=tr.query(q,k=4,workers=-1);w=1/(d+1e-4);return (cs[i]*w[...,None]).sum(1)/w.sum(1,keepdims=True)
+c1=fetch(tree,c0,q1)
+# Where a hand was cut loose, skin only takes skin colours and cloth only cloth.
+if HAND:
+    def vlab(c):
+        c=np.where(c>.04045,((c+.055)/1.055)**2.4,c/12.92);m=c@np.array([[.4124,.3576,.1805],[.2126,.7152,.0722],[.0193,.1192,.9505]]).T/np.array([.9505,1,1.089]);f=np.where(m>.008856,np.cbrt(np.maximum(m,1e-9)),7.787*m+16/116);return np.c_[116*f[:,1]-16,500*(f[:,0]-f[:,1]),200*(f[:,1]-f[:,2])]
+    _,own1=cKDTree(P).query(p1,workers=-1)
+    # texel ownership comes from its own triangle, not from whatever is closest
+    _,fi,ba=raster(np.stack([LU[:,0]*TS*2,(1-LU[:,1])*TS*2],1),np.zeros(len(LU)),LT,TS*2,TS*2);tv=LV[LT[fi[k1]]]
+    for s_,ref in HAND.items():
+        if s_ not in LOW:continue
+        wr,tip=J['wrist'+s_],B[ix('hand'+s_)][3];m0=np.linalg.norm(p0-(wr+tip)/2,axis=1)<.11;m1=np.linalg.norm(p1-(wr+tip)/2,axis=1)<.10;arm1=LOW[s_][tv].sum(1)>=2
+        d0=vlab(c0[m0])-ref;sk=(np.abs(d0[:,1])+np.abs(d0[:,2])<17)&(np.abs(d0[:,0])<30);deep=~sk&(np.abs(d0[:,1])+np.abs(d0[:,2])>24)
+        for want,src_ in((arm1,sk),(~arm1,deep)):
+            t=m1&want
+            if t.any() and src_.sum()>200:c1[t]=fetch(cKDTree(q0[m0][src_]),c0[m0][src_],q1[t])
+import cv2
+t1=np.zeros((TS*2,TS*2,3),np.float32);t1[k1]=c1;_,lb=cv2.distanceTransformWithLabels((~k1).astype(np.uint8),cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL);lut=np.zeros((lb.max()+1,3),np.float32);lut[lb[k1]]=c1;t1=lut[lb]
+print('atlas used',round(k1.mean(),2));T=t1;S=TS*2;img=Image.fromarray((t1.clip(0,1)*255).astype(np.uint8))
+hd=names.index('head');W[P[:,1]>chin+.03]=0;W[P[:,1]>chin+.03,hd]=1  # nothing on the face may bend
+# An arm must not drag the shirt or shorts, nor the body drag an arm.
+adj=[[] for _ in P]
+for e in me.edges:a,b=e.vertices;adj[a].append(b);adj[b].append(a)
+for _ in range(3):W=np.array([.5*W[i]+.5*W[adj[i]].mean(0) if adj[i] else W[i] for i in range(len(P))])
+W[P[:,1]>chin+.03]=0;W[P[:,1]>chin+.03,hd]=1
+top4=np.argsort(-W,1)[:,:4];w4=np.take_along_axis(W,top4,1);w4/=w4.sum(1,keepdims=True)
+# accessories: vertex-coloured, fixed to one bone
+bvh=BVHTree.FromObject(ob,bpy.context.evaluated_depsgraph_get()) if False else BVHTree.FromPolygons([b3(p) for p in P],[tuple(p.vertices) for p in me.polygons])
+def front(x,y):
+    h=bvh.ray_cast(Vector((x,-1,y)),Vector((0,1,0)));return np.array([x,y,-h[0].y]),np.array([h[1].x,h[1].z,-h[1].y])
+EP,EC,EF=[],[],[]
+def add(v,f,col):
+    o=sum(map(len,EP));EP.append(np.array(v));EC.append(np.tile(col,(len(v),1)));EF.extend([[i+o for i in t] for t in f])
+def tube(pts,r,col,n=6,flat=1):
+    pts=np.array(pts,float);v=[];f=[];up=None
+    for i,p in enumerate(pts):
+        t=pts[min(i+1,len(pts)-1)]-pts[max(i-1,0)];t/=np.linalg.norm(t);u=np.cross(t,[0,0,1] if abs(t[2])<.9 else [0,1,0]);u/=np.linalg.norm(u);w=np.cross(t,u)
+        v+=[p+r*(np.cos(a)*u+flat*np.sin(a)*w) for a in np.arange(n)*2*np.pi/n]
+    for i in range(len(pts)-1):
+        for k in range(n):a,b,c_,d=i*n+k,i*n+(k+1)%n,(i+1)*n+k,(i+1)*n+(k+1)%n;f+=[[a,b,c_],[b,d,c_]]
+    v+=[pts[0],pts[-1]];e=len(v)-2
+    for k in range(n):f+=[[e,(k+1)%n,k],[e+1,(len(pts)-1)*n+k,(len(pts)-1)*n+(k+1)%n]]
+    add(v,f,col)
+if 'sunglasses' in X:
+    q=X['sunglasses'];x0=q['x'];y=chin-.01
+    # collar: the first shirt colour below the throat
+    pb=[p.vertices[:] for p in me.polygons];uvd=me.uv_layers[0].data
+    def at(x,y):
+        h=bvh.ray_cast(Vector((x,-1,y)),Vector((0,1,0)));pl=me.polygons[h[2]];u=np.mean([uvd[i].uv[:] for i in pl.loop_indices],0);return T[min(S-1,int((1-u[1]%1)*S)),min(S-1,int(u[0]%1*S))]
+    skin=lab(at(x0,chin-.012));y=chin-.012
+    while y>.1:
+        k=lab(at(x0,y))
+        if abs(k[1]-skin[1])+abs(k[2]-skin[2])>14:break
+        y-=.002
+    print('collar at',round(x0,3),round(y,3));cy=y
+    SZ=q.get('size',.096);dark=np.array([.06,.062,.075]);glass=np.array([.17,.175,.2]);tilt=q.get('tilt',.1)
+    a,_=front(x0,cy-.006);b,_=front(x0-tilt*SZ,cy-SZ);down=(b-a)/np.linalg.norm(b-a);out_=np.array([0,0,1.]);side=np.cross(down,out_);side/=np.linalg.norm(side);out_=np.cross(side,down)
+    # sit clear of the shirt along the whole length
+    lift=max(0,max(front(*(a+down*SZ*t)[:2])[0][2]-(a+down*SZ*t)[2] for t in np.linspace(0,1,9)))+.0065
+    pt=lambda s,d,o=0:a+down*d+side*s+out_*(lift+o)
+    R_=SZ*.225;wd=SZ*.19
+    for cdown in(.27,.76):
+        o=SZ*cdown;ang=np.arange(16)*2*np.pi/16;sup=lambda t,p=.75:np.sign(t)*np.abs(t)**p
+        ring=[pt(wd*sup(np.cos(t)),o+R_*sup(np.sin(t)),.0008*np.cos(t)**2) for t in ang];tube(ring+[ring[0]],.0026,dark,5)
+        add(ring+[pt(0,o,.0004)],[[k,(k+1)%16,16] for k in range(16)]+[[(k+1)%16,k,16] for k in range(16)],glass)
+    tube([pt(wd*.35,SZ*.46,.0005),pt(wd*.55,SZ*.515,.002),pt(wd*.35,SZ*.57,.0005)],.0024,dark,5)  # bridge
+    hinge=pt(wd*.1,SZ*.045,0);tube([hinge,pt(wd*.35,SZ*.02,.001)],.0028,dark,5)
+    rim,_=front(x0,cy);over=rim+np.array([0,.0075,.0035]);inside=rim+np.array([0,-.004,-.007]);tube([pt(wd*.35,SZ*.02,.001),pt(wd*.2,-SZ*.03,.001),over,inside,inside+np.array([0,-.03,-.004])],.0021,dark,5,1.5) # the arm tucked inside the collar
+    tube([pt(wd*.6,SZ*.98,-.001),pt(wd*.2,SZ*.62,-.0035),pt(-wd*.1,SZ*.2,-.0035)],.0018,dark,5) # the other arm, folded behind
+# split corners at texture seams, then pack
+me.calc_loop_triangles();uvd=np.empty(len(me.loops)*2,np.float32);me.uv_layers[0].data.foreach_get('uv',uvd);uvd=uvd.reshape(-1,2)%1
+VN=np.array([[v.normal.x,v.normal.z,-v.normal.y] for v in me.vertices]);key={};vi=[];vu=[];idx=[]
+for t in me.loop_triangles:
+    for lp in t.loops:
+        v=me.loops[lp].vertex_index;u=np.round(uvd[lp]*65535).astype(int);k=(v,u[0],u[1])
+        if k not in key:key[k]=len(vi);vi.append(v);vu.append(u)
+        idx.append(key[k])
+vi=np.array(vi);print('corners',len(vi),'triangles',len(idx)//3,'accessory triangles',len(EF))
+lo=P.min(0);span=float((P.max(0)-lo).max());bio=io.BytesIO();img.resize((TS,TS),Image.LANCZOS).save(bio,'WEBP',quality=86,method=6)
+A=[('p',np.round((P[vi]-lo)/span*65535).astype('<u2')),('n',np.round(VN[vi]*127).astype('i1')),('u',np.array(vu).astype('<u2')),('b',top4[vi].astype('u1')),('w',np.round(w4[vi]*255).astype('u1')),('i',np.array(idx).astype('<u2'))]
+if EF:
+    e=np.concatenate(EP);A+=[('ep',np.round((e-lo)/span*65535).clip(0,65535).astype('<u2')),('ec',np.round(np.concatenate(EC)*255).astype('u1')),('ei',np.array(EF).ravel().astype('<u2'))]
+A.append(('t',np.frombuffer(bio.getvalue(),'u1')));off=0;H={'lo':lo.round(5).tolist(),'span':round(span,5),'bones':[[n,names.index(p) if p else -1,*np.round(a,4).tolist(),*np.round(b,4).tolist()] for n,p,a,b in B],'extraBone':names.index('chest'),'wave':X.get('wave') or next((q for q in sorted('LR',key=lambda q:J['wrist'+q][1]) if loose[q]),''),'parts':{}}
+blob=b''
+for n,a in A:
+    while len(blob)%4:blob+=b'\0'
+    H['parts'][n]=[len(blob),a.size];blob+=a.tobytes()
+h=json.dumps(H,separators=(',',':')).encode();h+=b' '*(-len(h)%4);open(out,'wb').write(struct.pack('<I',len(h))+h+blob)
+import gzip;print('file',len(h)+len(blob),'zipped',len(gzip.compress(h+blob)),'texture',len(bio.getvalue()))
+bpy.ops.wm.save_as_mainfile(filepath=out.replace('.bin','.blend'))

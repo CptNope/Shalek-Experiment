@@ -1,0 +1,3 @@
+<script src="node_modules/@mediapipe/pose/pose.js"></script><script>
+window.run=async src=>{const i=new Image();i.src=src;await i.decode();if(!window.P){P=new Pose({locateFile:f=>'node_modules/@mediapipe/pose/'+f});P.setOptions({modelComplexity:2,staticImageMode:true,minDetectionConfidence:.3});P.onResults(r=>window.R=r)}
+await P.send({image:i});return R.poseLandmarks?R.poseLandmarks.map(p=>[p.x,p.y,p.z,p.visibility]):null}</script>
