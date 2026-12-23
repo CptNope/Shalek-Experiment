@@ -1,8 +1,19 @@
 # Shalek Islands
 
-[Compare the portraits](https://cptnope.github.io/Shalek-Experiment/#portraits) · [Meet the team in 3D](https://cptnope.github.io/Shalek-Experiment/#team) · [Explore the islands](https://cptnope.github.io/Shalek-Experiment/) · [Compare with the illustration](https://cptnope.github.io/Shalek-Experiment/#compare) · [Performance report](https://cptnope.github.io/Shalek-Experiment/performance.html)
+[Compare the portraits](https://cptnope.github.io/Shalek-Experiment/#portraits) · [Meet the team in 3D](https://cptnope.github.io/Shalek-Experiment/#team) · [Explore the islands](https://cptnope.github.io/Shalek-Experiment/) · [Compare with the illustration](https://cptnope.github.io/Shalek-Experiment/#compare)
 
 An interactive Three.js interpretation of the [Shalek Lab homepage](https://shaleklab.com/). Follow either dragon, switch between daylight and night, or zoom in on the orcas, seals, dolphins and schooling fish. Use a browser with WebGL 2 and hardware acceleration for best performance.
+
+## Performance
+
+**[Read the performance report](https://cptnope.github.io/Shalek-Experiment/performance.html)** for every optimization with its before and after numbers, and the AI models used.
+
+| | Before | Now |
+|---|---|---|
+| Download, compressed | 6.02 MB | 1.38 MB |
+| Time until the map is moving, no graphics chip | 8.0 s | 3.0 s |
+| Draw commands, busiest frame | 1,294 | 358 |
+| Typical frame on a PC with Intel Iris Xe graphics | 62 ms | 29 ms |
 
 ## Controls
 
