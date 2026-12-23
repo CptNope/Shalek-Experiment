@@ -1,6 +1,6 @@
 import {makeTeam} from './team.mjs'
 import {cetacean, sealRoute, fishRoute, rayRoute, swimPose} from './marine-motion.mjs'
-import {makePace} from './pace.mjs'
+import {makePace,levels} from './pace.mjs'
 import {makeClock,ease} from './clock.mjs'
 import {lighter,triangles} from './lighter.mjs'
 import {campus,pads} from './buildings.mjs'
@@ -21,7 +21,10 @@ let crisp=false,stillAt=0 // a paused map gets one full-size picture
 let posing=false // one portrait is cheap to draw, so it stays sharp
 const steady=location.hash.includes('best')
 const modest=(navigator.deviceMemory||8)<=4||(navigator.hardwareConcurrency||8)<=4||matchMedia('(pointer:coarse)').matches
-const pace=makePace({start:steady?0:location.hash.includes('lite')?2:software?4:modest?1:0,best:!steady&&matchMedia('(pointer:coarse)').matches?1:0}),density=()=>min(2,devicePixelRatio,2050/W,sqrt(2450000/(W*H)))*max(pace.now.scale,crisp?1:posing?.8:0)**.5
+// Phones that keep up get a finer picture at the top level, still without redrawing shadows.
+const handheld=!steady&&matchMedia('(pointer:coarse)').matches
+if(handheld)levels[0]={scale:1.3,samples:2,shadow:Infinity}
+const pace=makePace({start:steady?0:location.hash.includes('lite')?2:software?4:modest?1:0}),density=()=>min(2,devicePixelRatio,2050/W,sqrt(2450000/(W*H)))*max(pace.now.scale,crisp?levels[0].scale:posing?.8:0)**.5
 function applyPace(){
  const {samples}=pace.now
  sheet.dispose();sheet.samples=min(samples,gfx.capabilities.maxSamples)
@@ -451,7 +454,7 @@ function thin(){
 }
 let light3d=null
 function detail(far){
- const tiny=far&&zoom<1.75&&pace.level>=(min(W,H)<520?1:4)&&!crisp,want=tiny?2:far?1:0
+ const tiny=far&&zoom<1.75&&(pace.level>=4||min(W,H)<520&&(handheld||pace.level>0))&&!crisp,want=tiny?2:far?1:0
  if(want===light3d)return
  light3d=want
  if(tiny)rough()
@@ -586,6 +589,13 @@ void main(){
  c=mix(c,vec3(.869,.953,.997),.975*(1.-smoothstep(foam,foam+.027,a)));
  // Lacy surf slides up and down the bathing beach. Its width tapers at both ends.
  vec2 home=(p-isles[0].xy)/isles[0].zw;float bearing=atan(home.y,home.x);bearing+=bearing<0.?6.2831853:0.;
+ // White foam breaks against the cells on the south shore.
+ float south=smoothstep(1.62,1.72,bearing)*(1.-smoothstep(1.97,2.08,bearing));
+ if(south>.001&&nearest==0.){
+  float froth=a+.1*(h-.5)+.05*sin(t*1.1+bearing*30.);
+  c=mix(c,vec3(.47,.74,.81),1.-smoothstep(.86*south,.86*south+.03,froth));
+  c=mix(c,vec3(.9,.965,1.),1.-smoothstep(.6*south,.6*south+.025,froth));
+ }
  float bay=smoothstep(2.93,3.2,bearing)*(1.-smoothstep(3.95,4.3,bearing));
  if(bay>.001&&nearest==0.){
   // The raised beach hides the first stretch of water on its far side, so reach further there.
@@ -860,8 +870,10 @@ const discShape=(around,steps)=>{
  const side=Array.from({length:steps+1},(_,i)=>{const r=sin(i/steps*PI/2);return [r,.78*sqrt(max(0,1-r*r))*(.24+1.9*r*r-1.06*r**4)]})
  return new T.LatheGeometry([...side.map(([r,y])=>new T.Vector2(r,-y)),...side.slice(0,-1).reverse().map(([r,y])=>new T.Vector2(r,y))],around)
 }
-function road(xz,loop=true,count=5){
- const path=curve(xz.map(([x,z])=>[x,.492,z]),loop);routes.push(path.getPoints(110))
+function road(xz,loop=true,count=5,shown=null){
+ routes.push(curve(xz.map(([x,z])=>[x,.492,z]),loop).getPoints(110)) // keeps plants off the route
+ if(shown)xz=shown
+ const path=curve(xz.map(([x,z])=>[x,.492,z]),loop)
  tube(path,.084,0x963634);tube(curve(xz.map(([x,z])=>[x,.513,z]),loop),.071,0xb13e39)
  const len=path.getLength()
  for(let j=0;j<count;j++){
@@ -870,12 +882,19 @@ function road(xz,loop=true,count=5){
  }
 }
 
-const trail=(p,count,loop=true)=>road(p.map(([x,y])=>[(x-960)/50,(y-655.6)/33]),loop,count)
+const onMap=p=>p.map(([x,y])=>[(x-960)/50,(y-655.6)/33]),trail=(p,count,loop=true,shown=null)=>road(onMap(p),loop,count,shown&&onMap(shown))
 trail([[649,739],[684,684],[730,679],[798,695],[844,669],[864,641],[830,614],[867,570],[891,514],[970,482],[1069,475],[1112,534],[1192,579],[1234,629],[1291,615],[1299,693],[1229,719],[1177,753],[1128,815],[1053,846],[951,846],[890,856],[826,858],[748,829],[677,795]],13)
 trail([[864,641],[916,635],[977,648],[1052,708],[1111,725],[1177,753]],4,false)
 trail([[798,695],[787,765],[812,809],[868,825],[902,852]],1,false)
-trail([[844,669],[916,674],[976,704],[1008,762],[970,795],[937,790],[893,776],[848,753],[844,717],[882,697],[917,706],[956,737],[934,752],[882,721]],2,false)
-trail([[917,706],[948,698],[976,704]],1,false)
+trail([[844,669],[916,674],[976,704],[1008,762],[970,795],[937,790],[893,776],[848,753],[844,717],[882,697],[917,706],[956,737],[934,752],[882,721]],2,false,[[844,669],[868,661],[900,663],[928,675],[945,692],[958,698],[945,701],[935,708],[924,711],[912,709],[903,703],[888,699]])
+trail([[917,706],[948,698],[976,704]],1,false,[[882,713],[898,721],[925,718],[943,722],[952,728],[946,736],[962,744],[975,748],[986,761],[998,770],[1002,777],[993,790],[972,799]])
+// Smaller paths join every building and the sign, traced from the drawing.
+for(const p of [[[958,698],[972,698]],[[911,697],[908,706]],[[970,718],[961,724],[952,728]],[[946,736],[938,740],[931,748],[929,755],[922,760],[900,766]],
+ [[877,718],[879,728],[892,734],[906,743],[913,754],[920,761]],[[878,726],[868,733],[852,730]],[[929,755],[940,757],[955,751],[967,754],[972,764],[968,780]],[[962,744],[960,751]],
+ [[986,708],[996,715],[1000,724],[996,734],[994,746]],[[1002,777],[1012,770],[1034,769]],[[1018,770],[1021,758]],[[904,783],[920,791],[932,791],[942,797],[955,805],[972,806]],[[842,760],[857,767],[872,767]],[[832,736],[832,750]]]){
+ const line=onMap(p),n=p.length*6
+ tube(curve(line.map(([x,z])=>[x,.489,z]),false),.066,0x963634,clay,n);tube(curve(line.map(([x,z])=>[x,.506,z]),false),.055,0xb13e39,clay,n)
+}
 trail([[179,531],[207,455],[324,412],[542,397],[602,444],[653,502],[618,542],[596,575],[534,597],[468,582],[411,568],[361,593],[290,614],[248,628],[191,626],[145,595],[140,561]],13)
 trail([[146,597],[214,643],[279,652],[405,675],[490,658],[534,597]],3,false)
 trail([[217,965],[201,926],[228,886],[318,850],[382,817],[434,814],[495,844],[551,817],[637,844],[705,898],[733,939],[701,992],[655,1041],[559,1051],[486,1066],[398,1050],[341,990],[262,984]],11)
@@ -2053,14 +2072,6 @@ for(let k=0;k<9;k++){
 }
 },1.05)
 // Garden paths pass between the academic buildings.
-for(let a of [[[-3.57,2.3],[-2.89,2.61],[-2.16,2.98],[-1.4,3.81]],[[-.82,1.68],[-1.09,2.47],[-.81,2.92],[.26,3.76]],[[.85,1.97],[.63,2.35],[1.48,2.83],[2.31,2.91]],[[.29,3.95],[1.29,4.27],[2.01,3.86],[2.36,3.33]]]){
- const q=curve(a.map(([x,z])=>[x,.419,z]))
- tube(q,.116,0xe3d0a3)
- for(let j=1;j<13;j++){
-  const p=q.getPointAt(j/13),v=q.getTangentAt(j/13)
-  box(p.x,.54,p.z,.161,.017,.126,0xe6d9b7).rotation.y=Math.atan2(v.x,v.z)
- }
-}
 // Soft clumps of rounded pads, light on top and deep green underneath.
 function agave(x,z,k){
  for(let i=0;i<5;i++){
@@ -2724,7 +2735,7 @@ function frame(now){
  // People keep moving every frame up close; from far away slower devices refresh them less often.
  // Lighter modes refresh a few people each frame instead of everyone at once,
  // so the work is even and no single frame is held up.
- const small=zoom<1.75&&min(W,H)<520&&pace.level>0,every=crisp||steady?0:small?120:zoom>1.75?[0,30,33,50,60][pace.level]:[0,60,80,110,140][pace.level]
+ const small=zoom<1.75&&min(W,H)<520&&(handheld||pace.level>0),every=crisp||steady?0:small?120:zoom>1.75?[handheld?30:0,30,33,50,60][pace.level]:[handheld?60:0,60,80,110,140][pace.level]
  team.draw(time,null,aim,w*2,max(1,H/W/.66),{tiny:(small||pace.level>=4)&&!crisp,shadows:pace.now.shadow<1e4,share:every?ms/every:1})
  scene.updateMatrixWorld()
  for(const {mesh,parts} of crews){
