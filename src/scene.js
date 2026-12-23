@@ -169,6 +169,7 @@ function bindSurface(mat){
       vec3 foot=mix(vec3(.075,.225,.19),vec3(.165,.35,.185),bright);
       vec3 mid=mix(vec3(.15,.335,.2),vec3(.4,.57,.19),bright);
       vec3 cap=mix(vec3(.31,.485,.2),vec3(.71,.81,.28),bright);
+      if(baseInk.b>.42&&baseInk.g>.66){foot=vec3(.36,.53,.27);mid=vec3(.53,.68,.36);cap=vec3(.69,.79,.47);west=0.;}
       foot=mix(foot,foot*vec3(1.35,1.02,.8),west);mid=mix(mid,mid*vec3(1.2,.99,.85),west);cap=mix(cap,cap*vec3(1.02,.95,.88),west);
       if(baseInk.b>baseInk.r*1.6&&west<.5){foot=vec3(.06,.2,.21);mid=vec3(.125,.36,.32);cap=vec3(.27,.53,.38);}
       painted=mix(foot,mid,smoothstep(.12-detail,.2+detail,lit3));
@@ -450,7 +451,7 @@ function thin(){
 }
 let light3d=null
 function detail(far){
- const tiny=far&&zoom<1.75&&pace.level>=(W<700?2:4)&&!crisp,want=tiny?2:far?1:0
+ const tiny=far&&zoom<1.75&&pace.level>=(min(W,H)<520?1:4)&&!crisp,want=tiny?2:far?1:0
  if(want===light3d)return
  light3d=want
  if(tiny)rough()
@@ -488,7 +489,7 @@ function finish(){
  })
  parts.clear()
 }
-const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(1,11,8),stone=new T.DodecahedronGeometry(1),leaf=new T.IcosahedronGeometry(1,0),cone=new T.ConeGeometry(1,1,8),cylinder=new T.CylinderGeometry(1,1,1,14)
+const cube=new T.BoxGeometry(),ball=new T.SphereGeometry(1,11,8),ball14=new T.SphereGeometry(1,16,10),stone=new T.DodecahedronGeometry(1),leaf=new T.IcosahedronGeometry(1,0),cone=new T.ConeGeometry(1,1,8),cylinder=new T.CylinderGeometry(1,1,1,14)
 const box=(x,y,z,w,h,d,c,m)=>obj(cube,c,x,y,z,w,h,d,m)
 const orb=(x,y,z,w,h,d,c,m)=>obj(ball,c,x,y,z,w,h,d,m)
 const rock=(x,y,z,w,h,d,c,m)=>obj(stone,c,x,y,z,w,h,d,m)
@@ -623,6 +624,7 @@ const groundTools=`  float randAt(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=d
     return mix(mix(randAt(g),randAt(g+vec2(1,0)),uv.x),mix(randAt(g+vec2(0,1)),randAt(g+1.),uv.x),uv.y);
   }
   float bank(vec2 p,vec2 a,vec2 b){vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));}
+  float lawnAt(vec2 p,vec4 e){return (length((p-e.xy)/e.zw)-1.)*min(e.z,e.w);}
   // The infected west meets healthy sand along this line, read off the drawing.
   float frontier(vec2 p){
    float z=p.y,x=-8.75;
@@ -693,8 +695,18 @@ const groundPaint=island=>`   float ink=brush(xz*2.4)+.27*brush(xz*6.5);
      bankAt+=.14*(ink-.6)+.1*(wet-.5);
      tone=mix(tone,vec3(.768,.56,.432),1.-smoothstep(.27,.285,bankAt));
      tone=mix(tone,vec3(.675,.445,.345),(1.-smoothstep(.12,.135,bankAt+.05*sin(xz.x*9.+xz.y*5.)))*.85);
-     vec2 p=(xz-vec2(-1.765,6.39))*vec2(.78,1.09);
-     tone=mix(tone,stoneTone,1.-smoothstep(.73,.82,length(p)-.246*ink));
+     // Clear green lawns lie on pale sand around the campus, each with a fine darker edge.
+     vec2 yard=(xz-vec2(-.35,2.95))/vec2(4.1,3.05);
+     float campus=1.-smoothstep(.86,1.02,length(yard)+.16*(ink-.6)+.1*(wet-.5));
+     vec2 q=xz+.09*vec2(sin(xz.y*3.1),sin(xz.x*2.7));
+     float turf=min(min(min(lawnAt(q,vec4(-2.35,1.75,.98,.78)),lawnAt(q,vec4(-2.6,3.05,.6,.72))),min(lawnAt(q,vec4(-1.55,4.1,.98,.6)),lawnAt(q,vec4(-1.15,.98,.85,.4)))),
+      min(min(lawnAt(q,vec4(1.1,1.35,1.12,.6)),lawnAt(q,vec4(-.35,2.72,.58,.5))),min(lawnAt(q,vec4(1.75,2.95,1.,.75)),lawnAt(q,vec4(.75,4.55,1.12,.62)))));
+     vec3 pale=mix(sandTone,vec3(.905,.79,.69),.85);
+     pale=mix(pale,vec3(.85,.83,.7),.6*smoothstep(.78,.82,ink));
+     tone=mix(tone,pale,campus*.92);
+     vec3 grass=mix(vec3(.7,.725,.37),grassTone,.12);
+     tone=mix(tone,vec3(.6,.6,.33),1.-smoothstep(.035,.05,turf));
+     tone=mix(tone,grass,1.-smoothstep(.0,.015,turf));
    }
    if(${island}==2){
      tone=mix(stoneTone,vec3(.267,.389,.434),.23);
@@ -1797,7 +1809,8 @@ for(let i=0;i<630;i++){
  const c=pick([[0x99b558,0xd9c994,0xb2c473],[0xe0b496,0xcf9e86,0xffd9b9],[0x55576a,0x35475e,0x536377],[0xf7d4a5,0xe2ad92,0xddaa8e]][id])
  const squash=R(.53,1.16)
  // Sand and slate carry their own painted cells; only the meadow keeps loose dabs.
- if(id===0&&c!==0xd9c994)obj(forms.Dune,c,x,.479,z,r,.015,r*squash,shadeWash)
+ // The campus lawns are painted into the ground, so nothing loose lands there.
+ if(id===0&&c!==0xd9c994&&hypot((x+.35)/4.1,(z-2.95)/3.05)>.98)obj(forms.Dune,c,x,.479,z,r,.015,r*squash,shadeWash)
 }
 for(let j=0;j<520;j++){
  let [x,,z]=rim(0,R(0,tau),R(.58,.85))
@@ -2136,6 +2149,33 @@ for(let i=0;i<19;i++)rand() // keeps the scenery that follows in place
   }
   for(const c of [[2.08,-.9,.34,0,.2,0],[1.84,-.52,.33,0,.5,.004],[1.52,-.5,.27,0,.3,.008],[1.8,-1.24,.31,0,.4,.012],[1.36,-.68,.3,1,.5,.016],[1.79,-.86,.29,1,.6,.02]])cell(...c)
  });pack(g)
+}
+// Blue-grey cells overlap down the south shore, turning navy at the waterline.
+{
+ const g=group(),h=j=>{const v=sin(j*57.31)*43758.5453;return v-Math.floor(v)}
+ batch(g,()=>{
+  const cell=(x,y,z,r,tall,tone,core,turn=0)=>{
+   obj(ball14,tone,x,y,z,r,tall,r*.8,shadeWash).rotation.y=turn
+   orb(x+.02,y+tall*.93,z+r*.1,r*.4,tall*.16,r*.27,core,shadeWash).rotation.y=turn
+  }
+  // Loose cells on the sand, inland of the path
+  for(const [x,z,r] of [[-2.95,5.36,.25],[-3.32,5.62,.2],[-2.36,5.36,.27],[-1.98,5.2,.3],[-1.56,5.3,.26]])cell(x,.478,z,r,.035,0x5c7f90,0x44657a,x)
+  // [distance from the centre, height, count, size, dome, colours]
+  const rows=[[.95,.46,6,.3,.07],[.98,.4,6,.3,.12],[1.003,.3,6,.29,.15],[1.018,.13,6,.24,.17],[1.026,-.02,5,.21,.15]]
+  rows.forEach(([s,y,n,r,tall],row)=>{
+   for(let i=0;i<n;i++){
+    const a=(row>2?1.745:1.725)+(row>2?.19:.25)*(i+.5*(row%2)+.3*(h(i+row*20)-.5))/(n-.5),[x,,z]=rim(0,a,s),navy=row>2,k=h(i*3+row*11)
+    cell(x,y,z,r*(.88+.26*h(i+row*31)),tall,navy?[0x2c4170,0x253862,0x365080][Math.floor(k*3)]:[0x5a7c8c,0x537485,0x64879a][Math.floor(k*3)],navy?0x192a50:0x416074,k-.5)
+   }
+  })
+ });pack(g)
+}
+// Pale green shrubs line the path beside the western wood.
+for(const [i,[x,z]] of [[-3.0,1.35],[-3.02,1.68],[-2.98,2.0],[-3.08,2.3],[-3.0,2.62],[-3.14,3.2],[-3.16,3.55],[-2.86,4.12],[-2.72,4.4],[-2.62,5.0],[-2.3,5.02],[-2.9,.95],[1.35,5.25],[2.95,2.2],[-.2,.42]].entries()){
+ for(let j=0;j<4;j++){
+  const a=j*2.2+i*1.7,r=(.17-.022*j)*(.9+.25*sin(i*2.9)),out=j?.13:0,X=x+out*cos(a),Z=z+out*sin(a)
+  if(free(X,Z,r*.75+.08))obj(forms.Canopy,[0xa6c98a,0x98c07f,0xb5d49a][(i+j)%3],X,.49+r*.75+(j===3?.12:0),Z,r,r*.95,r,leafWash).rotation.y=a
+ }
 }
 // Tyres hang along the quay on either side of the pier.
 for(const a of [.36,.43,.5,.57,1.03,1.1,1.17,1.24]){
@@ -2684,12 +2724,15 @@ function frame(now){
  // People keep moving every frame up close; from far away slower devices refresh them less often.
  // Lighter modes refresh a few people each frame instead of everyone at once,
  // so the work is even and no single frame is held up.
- const every=crisp||steady?0:zoom>1.75?[0,30,33,50,60][pace.level]:[0,60,80,110,140][pace.level]
- team.draw(time,null,aim,w*2,max(1,H/W/.66),{tiny:pace.level>=4&&!crisp,shadows:pace.now.shadow<1e4,share:every?ms/every:1})
+ const small=zoom<1.75&&min(W,H)<520&&pace.level>0,every=crisp||steady?0:small?120:zoom>1.75?[0,30,33,50,60][pace.level]:[0,60,80,110,140][pace.level]
+ team.draw(time,null,aim,w*2,max(1,H/W/.66),{tiny:(small||pace.level>=4)&&!crisp,shadows:pace.now.shadow<1e4,share:every?ms/every:1})
  scene.updateMatrixWorld()
- for(const {mesh,parts} of crews)for(let i=0;i<parts.length;i++){
+ for(const {mesh,parts} of crews){
+  mesh.perObjectFrustumCulled=zoom>1.75 // the whole map shows them all, so skip checking each one
+  for(let i=0;i<parts.length;i++){
   let seen=true;for(let p=parts[i];p&&seen;p=p.parent)seen=p.visible
   mesh.setVisibleAt(i,seen);if(seen)mesh.setMatrixAt(i,parts[i].matrixWorld)
+  }
  }
  Object.assign(cam,{left:-w,right:w,top:h,bottom:-h})
  const dest=aim.clone()
