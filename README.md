@@ -20,7 +20,7 @@ The six locations have 16, 16, 10, 11, 12 and 11 placements respectively. The mo
 
 People greet you when you visit a location or open a portrait. In between they wave now and then, shift their weight and turn to talk to the person beside them. Wind moves the trees and the flag, the tissue swells slowly and bright pulses run down the lava.
 
-The portrait tour includes 35 people and three sports variants. The static references are the original illustrations from [Shalek Lab](https://shaleklab.com/), credited to their respective creators. Paths in `src/illustrations/sources.json` are relative to `https://shaleklab.com/wp-content/uploads/`. The build embeds the illustrations for offline viewing. All movement and rotation use the same jointed meshes as the island view.
+The portrait tour includes 35 people and three sports variants. The static references are the original illustrations from [Shalek Lab](https://shaleklab.com/), credited to their respective creators. Paths in `src/illustrations/sources.json` are relative to `https://shaleklab.com/wp-content/uploads/`. The page fetches each illustration when you open a comparison. Run `node build.cjs --standalone map.html` for a single file with everything embedded. All movement and rotation use the same jointed meshes as the island view.
 
 ## Development
 
@@ -39,7 +39,10 @@ Open `index.html` locally to preview the standalone viewer. GitHub Pages serves 
 - `src/marine-motion.mjs` defines swimming routes and calculates body orientation from motion.
 - `src/viewer.html.in` contains the viewer layout and styles.
 - `src/landmarks.py` sculpts the tumour, stromal tissue, lava, dendritic cells and tree crowns in Blender 5.1 and writes `src/landmarks.json` with an editable `src/Landmarks.blend`. Run it with `blender --background --python src/landmarks.py`, or `pip install bpy` and `python src/landmarks.py`. `src/landmarks.mjs` places the results and paints the flowing lava.
-- `src/pace.mjs` watches frame times and lowers resolution, edge smoothing and shadow updates if the map runs slowly. Add `#lite` to the address to start light.
+- `src/pace.mjs` watches frame times and lowers resolution, edge smoothing and shadow updates if the map runs slowly. Phones, small laptops and machines without a graphics chip start lighter. Add `#lite` to the address to start light, or `#best` to hold full quality.
+- `src/lighter.mjs` makes the simpler shapes used when the map is zoomed out. Still models are merged by paint and area in `settle()`, and people outside the view are skipped.
+- `src/paint-tiles.mjs` paints the surface swatches from `src/gouache.png`. The page uses the saved `src/paint-*.webp` files. To repaint them, serve `src` with a local web server and open `paint-tiles.html`.
+- `src/preview.webp` is the blurred picture shown while the map prepares.
 - The ground shader in `src/scene.js` paints the tissue cells on sand and slate. The rounded shelves along each shore are generated beside it.
 - `src/buildings.py` models the campus, the field labs, the pier terminal and the sample stations in the same way. It writes `src/buildings.json` and `src/Buildings.blend`. `src/buildings.mjs` adds the lit windows and clear domes.
 - `src/sculpts.json` contains the mesh data used by the viewer. Blender is only needed to regenerate it. Running `blender --background --python src/sculpts.py` with Blender 4.2 overwrites both the mesh data and `src/Island-forms.blend`.

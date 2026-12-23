@@ -1,6 +1,7 @@
 import {hairForms, hairGeometry, styleHair} from './portrait-hair.mjs'
 import {portraitPose,marks,gestures} from './portrait-poses.mjs'
 import { shapeNames, figureGeometry } from './figure-forms.mjs'
+import {lighter,triangles} from './lighter.mjs'
 import * as T from 'three'
 import placements from './placements.json' with { type: 'json' }
 
@@ -804,6 +805,10 @@ export function makeTeam(scene,paper=null){
    mesh.castShadow=mesh.receiveShadow=true
    mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
    target.add(mesh)
+   if(!close){
+    geo.computeBoundingSphere()
+    mesh.userData={near:geo,far:triangles(geo)>50?lighter(geo,geo.boundingSphere.radius*.36):geo}
+   }
    result[k]=mesh
   }
   return result
@@ -844,11 +849,13 @@ export function makeTeam(scene,paper=null){
  shade.scale.set(.379,.208,1);shade.rotation.x=-PI/2;shade.position.set(.044,.001,-.029)
  plinth.add(shade)
 
- function draw(time,selected,focus,width){
+ function draw(time,selected,focus,width,tall=1){
   const pools=selected?large:map
   for(const mesh of Object.values(pools))mesh.count=0
   for(const actor of selected?[selected]:all){
    const far=!selected&&(width>19||Math.hypot(focus.x-actor.x,focus.z-actor.z)>width*.78+1.8)
+   // Skip anyone outside the view.
+   if(!selected&&Math.hypot(focus.x-actor.x,focus.z-actor.z)>width*.6*tall+1.6)continue
    actor.animate(time,!!selected)
    if(actor.id===37&&!selected)runShade.position.copy(actor.root.position).y+=.006
    for(const p of actor.pieces){
@@ -860,6 +867,9 @@ export function makeTeam(scene,paper=null){
    }
   }
   for(const mesh of Object.values(pools)){
+   mesh.visible=mesh.count>0
+   if(!selected){const g=mesh.userData[width>19?'far':'near'];if(mesh.geometry!==g)mesh.geometry=g}
+   if(!selected)mesh.castShadow=width<=19 // painted footprints stand in for shadows from afar
    mesh.instanceMatrix.needsUpdate=true
    if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true
   }

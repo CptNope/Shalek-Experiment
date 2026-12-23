@@ -1,10 +1,10 @@
 import {makeTeam} from './team.mjs'
 import {cetacean, sealRoute, fishRoute, rayRoute, swimPose} from './marine-motion.mjs'
 import {makePace} from './pace.mjs'
+import {lighter,triangles} from './lighter.mjs'
 import {campus,pads} from './buildings.mjs'
 import * as landmark from './landmarks.mjs'
 import * as T from 'three'
-import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 const $=s=>document.getElementById(s), V=(...a)=>new T.Vector3(...a), C=c=>new T.Color(c)
 const {sin,cos,PI,abs,exp,hypot,pow,max,min,sqrt}=Math, tau=PI*2
 let seed=86167
@@ -15,13 +15,19 @@ const gfx=new T.WebGLRenderer({canvas:$('world'),stencil:false,antialias:false,p
 const gl=gfx.getContext(),rendererInfo=gl.getExtension('WEBGL_debug_renderer_info')
 const software=rendererInfo&&/SwiftShader|llvmpipe|Software Rasterizer/i.test(gl.getParameter(rendererInfo.UNMASKED_RENDERER_WEBGL))
 let warm=false
-const pace=makePace({start:location.hash==='#lite'?2:0}),density=()=>min(2,devicePixelRatio,2050/W,sqrt(2450000/(W*H)))*pace.now.scale**.5
+// Phones, small laptops and machines without a graphics chip begin lighter, then adapt.
+let posing=false // one portrait is cheap to draw, so it stays sharp
+const steady=location.hash.includes('best')
+const modest=(navigator.deviceMemory||8)<=4||(navigator.hardwareConcurrency||8)<=4||matchMedia('(pointer:coarse)').matches
+const pace=makePace({start:steady?0:software?4:location.hash==='#lite'?2:modest?1:0}),density=()=>min(2,devicePixelRatio,2050/W,sqrt(2450000/(W*H)))*max(pace.now.scale,posing?.6:0)**.5
 function applyPace(){
  const {samples,map}=pace.now
  sheet.dispose();sheet.samples=min(samples,gfx.capabilities.maxSamples)
  if(sun.shadow.mapSize.x!==map){sun.shadow.mapSize.setScalar(map);sun.shadow.map?.dispose();sun.shadow.map=null}
  gfx.setPixelRatio(density());gfx.setSize(W,H);dirty=true;shadowTime=-1e4
 }
+// Checking each program in turn forces the browser to compile them one by one.
+gfx.debug.checkShaderErrors=steady
 gfx.shadowMap.enabled=true
 gfx.shadowMap.type=software?T.PCFShadowMap:T.PCFSoftShadowMap
 const hemi=new T.HemisphereLight(0xfff7ec,0xb2c3de,2.06), sun=new T.DirectionalLight(0xffeed3,2.18)
@@ -38,204 +44,23 @@ for(const [key,{v,i}] of Object.entries(shapes)){
  geo.setIndex(i);geo.computeVertexNormals();forms[key]=geo
 }
 forms.Canopy=landmark.crown
-// Painted swatches. A repeatable brush engine stamps the same mark across
-// opposite edges of each swatch, allowing the UVs to repeat without seams.
-function paintTile(type){
- const paper=document.createElement('canvas'),n=512
- paper.width=paper.height=n
- const ctx=paper.getContext('2d',{willReadFrequently:true})
- let state=13869+1231*type
- const rng=()=>((state=Math.imul(1664525,state)+1013904223>>>0)/4294967296)
- const range=(a,b)=>a+(b-a)*rng(),tone=p=>p[Math.floor(rng()*p.length)]
- const colors=[
- ['#bfc578','#96ab60','#8a9f56','#dfd38c','#b0b76a','#e5cf95','#819559'],
- ['#e8c1a6','#bd8670','#e6b793','#ffdfb3','#cc977f','#fbe1c7','#b77d69'],
- ['#477536','#244f38','#799134','#a3ae3c','#40683a','#abbb42','#1f5140'],
- ['#475b70','#303d58','#2e425a','#699392','#657783','#9ab4a5','#24334c'],
- ['#838486','#252934','#595664','#b3ada4','#918981','#fff9dd','#433949']
- ][type]
- ctx.fillStyle=colors[0];ctx.fillRect(0,0,n,n)
- function mark(x,y,w,h,angle,color,ink,style=0){
-  let line=new Path2D(),r=Math.max(w,h)*1.28
-  if(style===1){
-   line.moveTo(-w,0);line.bezierCurveTo(-.3*w,-1.8*h,.67*w,-.72*h,w,-h*.65)
-   line.bezierCurveTo(.54*w,h,0,h*1.45,-w,0)
-  }else if(style===2){
-   line.moveTo(-w,0);line.quadraticCurveTo(.08*w,h*1.88,w,-.22*h)
-   line.quadraticCurveTo(.25*w,h*1.22,-w,0)
-  }else{
-   for(let i=0;i<19;i++){
-    let a=i*tau/19,j=range(.85,1.12);line.lineTo(w*cos(a)*j,h*sin(a)*j)
-   }
-  }
-  line.closePath();ctx.globalAlpha=ink;ctx.fillStyle=color
-  for(let dx of (x<r?[0,n]:x>n-r?[0,-n]:[0]))for(let dy of (y<r?[0,n]:y>n-r?[0,-n]:[0])){
-   ctx.setTransform(cos(angle),sin(angle),-sin(angle),cos(angle),x+dx,y+dy)
-   ctx.fill(line)
-  }
- }
- // Glazed pools with split-brush edges.
- for(let i=0;i<1550;i++){
-  let x=rng()*n,y=rng()*n,a=range(-.8,.6),w=(i<160?64:i<700?27:11)*range(.26,1.34),h=w*range(.28,.91)
-  let color=tone(colors)
-  mark(x,y,w,h,a,color,range(.048,.21))
-  for(let j=0;j<4;j++){
-   let off=h*range(-1.05,1.05)
-   mark(x-off*sin(a),y+off*cos(a),w*range(.56,1.24),range(.43,1.62),a,color,.117,1)
-  }
- }
- if(type===1||type===3){
-  for(let i=0;i<152;i++){
-   let x=rng()*n,y=rng()*n,w=range(3.5,type===1?16:26),h=w*range(.66,1.09)
-   mark(x,y,w,h,0,colors[1],type===1?.27:.48)
-   mark(x-1,y+.12*h,w*.66,h*.65,0,colors[4],.36)
-   mark(x,y+h*.49,w*.91,h*.73,-.18,colors[5],.44,2)
-   if(i%3===0)mark(x-w*.35,y-h*.35,w*.33,h*.123,-.44,colors[5],.48,1)
-  }
- }
- if(type===2){
-  for(let i=0;i<194;i++){
-   let x=rng()*n,y=rng()*n,a=rng()*tau
-   mark(x,y+4,26,22,a,colors[1],.68)
-   for(let j=0;j<12;j++){
-    let b=a+j*2.4,d=range(4,26),px=x+d*cos(b),py=y+d*sin(b),w=range(5,13)
-    mark(px,py,w,.73*w,b,colors[6],.71,1)
-    mark(px-1,py-2,w,.71*w,b,tone([colors[3],colors[2],colors[0],colors[5]]),range(.49,.85),1)
-    mark(px-2,py-2,w*.7,.9,b,'#d9d566',.47,1)
-   }
-  }
- }
- if(type===0)for(let i=0;i<154;i++){
-  const x=rng()*n,y=rng()*n
-  mark(x,y,8,2.1,.04,colors[1],.34)
-  for(let j=-1;j<=1;j++){
-   let w=range(2.8,6.4),a=-1.59+j*.51
-   mark(x+w*cos(a),y+w*sin(a),w,range(.68,1.87),a,colors[6],.65,1)
-   mark(x-1+w*cos(a),y-2+w*sin(a),w,.82,a,'#f1e49c',.68,1)
-  }
- }
- for(let i=0;i<2800;i++){
-  let x=n*rng(),y=n*rng(),w=range(.45,2.51)
-  mark(x,y,w*range(1,2.31),w*.7,range(-1.06,.55),tone(colors),range(.14,.7),1)
- }
- ctx.resetTransform()
- let image=ctx.getImageData(0,0,n,n),d=image.data
- for(let i=0;i<d.length;i+=4){
-  let v=(rng()+rng()-1)*21
-  d[i]+=v;d[i+1]+=v;d[i+2]+=v
- }
- ctx.putImageData(image,0,0)
- const map=new T.CanvasTexture(paper);map.wrapS=map.wrapT=T.RepeatWrapping;map.anisotropy=4
+// Painted swatches, prepared by paint-tiles.mjs. A flat tint stands in until each one decodes.
+const loading=[]
+const paints=[PAINTS].map((src,i)=>{
+ const flat=document.createElement('canvas');flat.width=flat.height=1
+ const c=flat.getContext('2d');c.fillStyle=['#b9ba78','#dcbda3','#4a6d3a','#506a77','#838486'][i];c.fillRect(0,0,1,1)
+ const map=new T.Texture(flat);map.wrapS=map.wrapT=i<4?T.MirroredRepeatWrapping:T.RepeatWrapping;map.anisotropy=4;map.needsUpdate=true
+ const img=new Image();img.src=src
+ loading.push(img.decode().then(()=>{map.dispose();map.image=img;map.needsUpdate=true;dirty=true},()=>{}))
  return map
-}
-const paints=Array.from({length:5},(_,i)=>paintTile(i))
+})
 const [fieldPaint,dunePaint,leafPaint,stonePaint,dryPaint]=paints
-const shadeWash=new T.MeshStandardMaterial({roughness:.98}),leafWash=shadeWash.clone(),rockWash=shadeWash.clone(),scaleWash=shadeWash.clone(),cellWash=shadeWash.clone(),stromaWash=shadeWash.clone(),hotWash=shadeWash.clone()
-for(let [m,n] of [[shadeWash,1],[leafWash,2],[rockWash,3],[scaleWash,4],[gloss,5],[cellWash,6],[stromaWash,7],[hotWash,8]]){
+const shadeWash=new T.MeshStandardMaterial({roughness:.98}),leafWash=shadeWash.clone(),rockWash=shadeWash.clone(),scaleWash=shadeWash.clone(),cellWash=shadeWash.clone(),stromaWash=shadeWash.clone(),hotWash=shadeWash.clone(),discWash=shadeWash.clone()
+for(let [m,n] of [[shadeWash,1],[leafWash,2],[rockWash,3],[scaleWash,4],[gloss,5],[cellWash,6],[stromaWash,7],[hotWash,8],[discWash,9]]){
  m.userData.wash=n
  if(!materials.includes(m))materials.push(m)
 }
 
-// Keep the artist swatches independent from the orbital camera.
-// Paint over the underwashes in model space, at two distinct brush sizes.
-// Each stamp has an asymmetric contour, an opaque body and a dry, lifted edge.
-function overpaint(ctx,kind){
- let state=491047+kind*317
- const rnd=()=>((state=Math.imul(1664525,state)+1013904223>>>0)/4294967296)
- const r=(a,b)=>a+rnd()*(b-a),choose=a=>a[Math.floor(rnd()*a.length)]
- function dab(x,y,w,h,rot,col,opacity,style=0){
-  const p=new Path2D()
-  if(style===1){
-   p.moveTo(-1,.4);p.bezierCurveTo(-.98,-.48,-.212,-1.28,.38,-.83)
-   p.quadraticCurveTo(1.1,-.61,.84,.21);p.quadraticCurveTo(.6,-.24,.28,.013)
-   p.bezierCurveTo(-.11,.2,-.4,.67,-.55,.88);p.quadraticCurveTo(-.88,.98,-1,.4)
-  }else if(style===2){
-   p.moveTo(-1,.45);p.bezierCurveTo(-.4,-.52,-.26,-1.25,.99,-.24)
-   p.bezierCurveTo(.53,-.16,-.16,.84,-.94,.82)
-  }else{
-   const pts=Array.from({length:11},(_,j)=>{
-    let a=j*tau/11,k=r(.81,1.17);return [k*cos(a),k*sin(a)]
-   })
-   for(let j=0;j<=11;j++){
-    const [a,b]=pts[j%11],[c,d]=pts[(j+1)%11],X=(a+c)*.5,Y=(b+d)*.5
-    if(!j)p.moveTo(X,Y);else p.quadraticCurveTo(a,b,X,Y)
-   }
-  }
-  p.closePath()
-  ctx.fillStyle=col;ctx.globalAlpha=opacity
-  let pad=1.32*max(w,h)
-  for(let a of x<pad?[0,512]:x>512-pad?[0,-512]:[0])for(let b of y<pad?[0,512]:y>512-pad?[0,-512]:[0]){
-   ctx.setTransform(w*cos(rot),w*sin(rot),-h*sin(rot),h*cos(rot),x+a,y+b)
-   ctx.fill(p)
-  }
- }
- ctx.save();ctx.resetTransform()
- const grounds=['#c5c47d','#e1c5ac','#355939','#486b78']
- ctx.fillStyle=grounds[kind];ctx.globalAlpha=[.59,.68,.73,.64][kind];ctx.fillRect(0,0,512,512)
- const colors=[
-  ['#939e59','#c3c680','#d5cd91','#b6ba6b','#e5d5b2','#a9b569','#ece2c9'],
-  ['#cfaa91','#d9b69b','#c59e88','#eddac1','#e2c7b3','#f0dac0'],
-  ['#214e3c','#4e783a','#375f35','#94b345','#648632','#acc54c','#7f9d36'],
-  ['#385866','#33485c','#628391','#41596a','#57747a','#283c54','#557e80']
- ][kind]
- for(let j=0;j<60;j++){
-  let w=r(24,107)
-  dab(512*rnd(),512*rnd(),w,w*r(.4,.95),r(-1,1),choose(colors),r(.18,.41))
- }
- if(kind===0){
-  for(let j=0;j<42;j++){
-   let x=r(0,512),y=r(0,512),w=r(15,62),c=choose(colors)
-   dab(x,y,w,w*.8,r(-.7,.8),c,.58)
-   dab(x+.79*w,y+.41*w,w*.62,w*.45,.38,c,.52)
-  }
-  for(let i=0;i<28;i++){
-   let x=r(0,512),y=r(0,512),w=r(5,11)
-   for(let j=0;j<3;j++){
-    let u=x+w*j,v=y+w*r(-1,1)
-    dab(u,v,w*.84,w*1.37,-.35,'#688d38',.79)
-    dab(u-1,v-3,w*.72,w,-.57,'#a3b752',.94,1)
-   }
-  }
- }else if(kind===2){
-  for(let j=0;j<202;j++){
-   let x=r(0,512),y=r(0,512),w=r(9,39),a=r(-1.6,1.6)
-   dab(x,y,w,w*1.12,a,choose(['#193f37','#284c34','#355c33']),.81)
-   for(let k=0;k<4;k++){
-    let u=x+w*r(-.77,.75),v=y+w*r(-1,.48),q=w*r(.29,.7)
-    let theta=a+k*1.56
-    dab(u,v,q*.93,q*1.33,theta,choose(colors),r(.76,1))
-    if(rnd()<.59) dab(u-q*.16,v-q*.41,q*.87,q*.86,theta*.57,choose(['#adc745','#87a536','#c2ce66']),r(.58,.93),1)
-   }
-  }
- }else{
-  const rock=kind===3
-  for(let j=0;j<(rock?121:85);j++){
-   let x=512*rnd(),y=512*rnd(),w=r(11,37),h=w*r(.69,1.14),a=r(-.68,.68)
-   let c=choose(colors)
-   dab(x,y,w,h,a,c,r(.44,.87))
-   if(rnd()<.81)dab(x-w*.024,y+h*.019,w*r(.42,.68),h*.61,a,rock?'#24354f':'#b48e76',rock?.52:.395)
-   if(rnd()<.53)dab(x-.164*w,y-h*.24,w*.83,h*.69,a-.26,rock?'#628991':'#f4dfc7',.49,1)
-  }
- }
- for(let j=0;j<238;j++){
-  const x=512*rnd(),y=512*rnd(),w=r(2,15)
-  dab(x,y,w,r(1,4),r(-1,.52),choose(colors),r(.15,.54),2)
- }
- ctx.restore()
-}
-
-
-const plate=new Image()
-plate.onload=()=>{
- for(let i=0;i<4;i++){
-  const tex=paints[i],ctx=tex.image.getContext('2d'),w=plate.width/2,h=plate.height/2
-  ctx.globalAlpha=[.77,.79,.88,.74][i]
-  ctx.drawImage(plate,(i%2)*w+5,Math.floor(i/2)*h+5,w-10,h-10,0,0,512,512)
-  overpaint(ctx,i);tex.wrapS=tex.wrapT=T.MirroredRepeatWrapping;tex.needsUpdate=true
- }
- dirty=true
-}
-plate.src='data:image/png;base64,GOUACHE_PLATE'
 // A separate wash sits just under the planted geometry. It stays in the same
 // world coordinates as the ground and is independent of the camera.
 const pools=document.createElement('canvas')
@@ -336,6 +161,7 @@ function bindSurface(mat){
       vec3 foot=mix(vec3(.075,.225,.19),vec3(.165,.35,.185),bright);
       vec3 mid=mix(vec3(.15,.335,.2),vec3(.4,.57,.19),bright);
       vec3 cap=mix(vec3(.31,.485,.2),vec3(.71,.81,.28),bright);
+      if(baseInk.b>baseInk.r*1.6){foot=vec3(.06,.2,.21);mid=vec3(.125,.36,.32);cap=vec3(.27,.53,.38);}
       painted=mix(foot,mid,smoothstep(.12-detail,.2+detail,lit3));
       painted=mix(painted,cap,smoothstep(.62-detail,.7+detail,lit3));
       painted=mix(painted,cap*1.12,.6*smoothstep(.93-detail,.99+detail,lit3));
@@ -441,6 +267,22 @@ function bindSurface(mat){
       cell=mix(cell,deep*vec3(.72,.72,.86),smoothstep(.76-soft,.9+soft,ring+.08*tooth)*.9);
       painted=cell;
       edgeGain=.12;
+    #elif PAINTKIND==9
+      // Blood cell: a rounded ring, a darker dimple and wet highlights.
+      float rad=length(localGrain.xz)+.018*wash;
+      float rf=max(fwidth(rad)*.8,.02);
+      vec2 tilt9=normal.xy;float lean=length(tilt9);
+      vec3 deep9=baseInk*vec3(.66,.42,.42),pale9=mix(baseInk,vec3(1.,.93,.72),.62);
+      vec3 disc9=mix(baseInk*vec3(.86,.72,.74),baseInk*vec3(1.08,1.06,1.03),smoothstep(-.12,.34,dot(normal,normalize(vec3(-.3,.62,.6)))-.35+.1*wash));
+      disc9=mix(disc9,deep9,(1.-smoothstep(.45-rf,.45+rf,rad))*.8);
+      disc9=mix(disc9,baseInk*vec3(.96,.8,.78),(1.-smoothstep(.2-rf,.2+rf,length(localGrain.xz-vec2(-.07,.1))))*.75);
+      float upper=dot(tilt9,normalize(vec2(.5,.8))),under=dot(tilt9,normalize(vec2(-.8,-.5)));
+      float band=smoothstep(.55,.6,rad);
+      disc9=mix(disc9,pale9,band*smoothstep(.5,.56,upper)*(1.-smoothstep(.76,.82,upper))*.95);
+      disc9=mix(disc9,mix(baseInk,pale9,.5),band*smoothstep(.42,.48,under)*(1.-smoothstep(.62,.68,under))*.8);
+      disc9=mix(disc9,deep9,smoothstep(.86,.95,lean)*.75);
+      painted=disc9;
+      edgeGain=.1;
     #elif PAINTKIND==7
       // Fibroblast: a tapered outline, long lit flank and a plum nucleus.
       float across=(localGrain.y-.13*sin(localGrain.x*2.6))/max(.06,1.-pow(abs(localGrain.x),1.7));
@@ -471,6 +313,9 @@ function bindSurface(mat){
     vec3 nightInk=mix(outgoingLight,outgoingLight*(.58+.42*painted/max(baseInk,vec3(.11))),.48);
     #if PAINTKIND==8
       nightInk=srgbInk(painted)*1.02; // molten cells light themselves
+    #endif
+    #if PAINTKIND==9
+      nightInk=mix(nightInk,srgbInk(painted)*vec3(.42,.4,.6),.75); // keep the dimple readable at night
     #endif
     outgoingLight=mix(dayInk,nightInk,dusk);
     #include <opaque_fragment>`.replaceAll('PAINTKIND',String(kind)))
@@ -506,17 +351,75 @@ function obj(geo,c,x=0,y=0,z=0,w=1,h=1,d=1,m=clay){
  else {if(!parts.has(geo))parts.set(geo,materials.map(()=>[]));parts.get(geo)[materials.indexOf(m)].push(mesh)}
  return mesh
 }
+// Still models are merged into one indexed mesh per paint. Sharing vertices and
+// materials keeps both the merge and every later frame light.
+const tinted=new Map
+function sharedPaint(m){
+ if(!tinted.has(m)){const mat=m.clone();mat.vertexColors=true;if(m===windows)mat.emissive=windows.emissive;tinted.set(m,mat)}
+ return tinted.get(m)
+}
+const nm=new T.Matrix3(),pt=V()
+function merge(list){ // [geometry, matrix, colour or null to keep its own]
+ let nv=0,ni=0
+ for(const [g] of list){nv+=g.attributes.position.count;ni+=g.index?g.index.count:g.attributes.position.count}
+ const P=new Float32Array(nv*3),N=new Float32Array(nv*3),K=new Float32Array(nv*3),I=nv>65535?new Uint32Array(ni):new Uint16Array(ni)
+ let v=0,k=0
+ for(const [g,m,c] of list){
+  const {position:p,normal:n,color}=g.attributes,ix=g.index,flip=m.determinant()<0;nm.getNormalMatrix(m)
+  for(let i=0;i<p.count;i++){
+   const at=(v+i)*3
+   pt.fromBufferAttribute(p,i).applyMatrix4(m);P[at]=pt.x;P[at+1]=pt.y;P[at+2]=pt.z
+   pt.fromBufferAttribute(n,i).applyNormalMatrix(nm);N[at]=pt.x;N[at+1]=pt.y;N[at+2]=pt.z
+   if(c){K[at]=c.r;K[at+1]=c.g;K[at+2]=c.b}else{K[at]=color.getX(i);K[at+1]=color.getY(i);K[at+2]=color.getZ(i)}
+  }
+  const count=ix?ix.count:p.count
+  for(let i=0;i<count;i++){const j=flip?i-i%3+[0,2,1][i%3]:i;I[k++]=v+(ix?ix.getX(j):j)}
+  v+=p.count
+ }
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.BufferAttribute(P,3));geo.setAttribute('normal',new T.BufferAttribute(N,3));geo.setAttribute('color',new T.BufferAttribute(K,3))
+ geo.setIndex(new T.BufferAttribute(I,1));return geo
+}
 function combine(a,m,g){
- const gs=a.map(o=>{
-   o.updateMatrix()
-   const src=o.geometry, geo=src.index?src.toNonIndexed():src.clone()
-   geo.deleteAttribute('uv');geo.applyMatrix4(o.matrix)
-   const col=new Float32Array(geo.attributes.position.count*3)
-   for(let i=0;i<col.length;i+=3)o.userData.color.toArray(col,i)
-   geo.setAttribute('color',new T.BufferAttribute(col,3));return geo
+ const geo=merge(a.map(o=>{o.updateMatrix();return [o.geometry,o.matrix,o.userData.color]}))
+ const mesh=new T.Mesh(geo,sharedPaint(m));mesh.userData.packed=m;mesh.castShadow=mesh.receiveShadow=m!==lit;g.add(mesh)
+}
+// Groups that never move are merged again by paint and by area, so close-ups skip the rest of the map.
+function settle(){
+ const all=[],still=new Map
+ scene.updateMatrixWorld()
+ scene.traverse(o=>{if(o.isMesh&&o.userData.packed&&o.parent!==scene&&o.material===sharedPaint(o.userData.packed)&&!o.children.length)all.push([o,o.matrixWorld.clone()])})
+ for(let i=0;i<14&&all.length;i++){
+  for(const fn of update)fn(i*7.37+.6)
+  scene.updateMatrixWorld()
+  for(let j=all.length;j--;){const [o,was]=all[j];let seen=true;for(let p=o;p;p=p.parent)seen&&=p.visible;if(!seen||o.matrixWorld.elements.some((v,k)=>abs(v-was.elements[k])>1e-5))all.splice(j,1)}
+ }
+ const seat=V()
+ for(const [o,m] of all){
+  seat.setFromMatrixPosition(m);const key=materials.indexOf(o.userData.packed)+'/'+Math.floor((seat.x+20)/8)+'/'+Math.floor((seat.z+14)/9)
+  if(!still.has(key))still.set(key,[]);still.get(key).push([o,m])
+ }
+ for(const list of still.values()){
+  const paint=list[0][0].userData.packed,mesh=new T.Mesh(merge(list.map(([o,m])=>[o.geometry,m,null])),sharedPaint(paint))
+  mesh.castShadow=mesh.receiveShadow=paint!==lit;scene.add(mesh)
+  for(const [o] of list){o.removeFromParent();o.geometry.dispose()}
+ }
+}
+// Far away, repeated shapes swap to a lighter outline made by snapping
+// neighbouring corners together. The painted shading hides the change.
+const lod=[]
+function thin(){
+ const made=new Map
+ scene.traverse(o=>{
+  if(!o.isInstancedMesh||!materials.includes(o.material)||triangles(o.geometry)<75||triangles(o.geometry)*o.count<6000)return
+  const g=o.geometry;if(!made.has(g))made.set(g,lighter(g,.4))
+  if(triangles(made.get(g))<triangles(g)*.8)lod.push([o,g,made.get(g)])
  })
- const mat=m.clone();mat.vertexColors=true;if(m===windows)mat.emissive=windows.emissive
- const mesh=new T.Mesh(mergeGeometries(gs),mat);mesh.castShadow=mesh.receiveShadow=m!==lit;g.add(mesh)
+}
+let light3d=null
+function detail(far){
+ if(far===light3d)return
+ light3d=far;for(const [mesh,near,low] of lod)mesh.geometry=far?low:near
 }
 function pack(g){
  for(let m of materials){
@@ -530,9 +433,14 @@ function finish(){
    parts.forEach((arr,geo)=>{
     const a=arr[i]
     if(a.length<5){rest.push(...a);return}
-    let mesh=new T.InstancedMesh(geo,m,a.length)
-    a.forEach((o,j)=>{o.updateMatrix();mesh.setMatrixAt(j,o.matrix);mesh.setColorAt(j,o.userData.color)})
-    mesh.castShadow=mesh.receiveShadow=m!==lit;scene.add(mesh)
+    // Large sets are split by area so that close-ups only draw what is near.
+    const areas=new Map,split=triangles(geo)*a.length>15000
+    for(const o of a){const key=split?Math.floor((o.position.x+20)/8):0;if(!areas.has(key))areas.set(key,[]);areas.get(key).push(o)}
+    for(const list of areas.values()){
+     const mesh=new T.InstancedMesh(geo,m,list.length)
+     list.forEach((o,j)=>{o.updateMatrix();mesh.setMatrixAt(j,o.matrix);mesh.setColorAt(j,o.userData.color)})
+     mesh.castShadow=mesh.receiveShadow=m!==lit;scene.add(mesh)
+    }
    })
    if(rest.length)combine(rest,m,scene)
  })
@@ -674,6 +582,7 @@ const landMats=Array.from({length:4},(_,island)=>{
     vec2 g=floor(p),uv=fract(p);uv=uv*uv*(3.-2.*uv);
     return mix(mix(randAt(g),randAt(g+vec2(1,0)),uv.x),mix(randAt(g+vec2(0,1)),randAt(g+1.),uv.x),uv.y);
   }
+  float bank(vec2 p,vec2 a,vec2 b){vec2 d=b-a;return length(p-a-d*clamp(dot(p-a,d)/dot(d,d),0.,1.));}
   // The infected west meets healthy sand along this line, read off the drawing.
   float frontier(vec2 p){
    float z=p.y,x=-8.75;
@@ -746,6 +655,11 @@ const landMats=Array.from({length:4},(_,island)=>{
      field=mix(field,vec3(.756,.753,.422),.61*lawn);
      field=mix(field,vec3(.921,.87,.803),.808*smoothstep(.644,.735,ink+.083*wet)*(1.-lawn));
      tone=mix(sandTone,field,coast);
+     // Bare earth shows between the snow and the trees.
+     float bankAt=min(bank(xz,vec2(3.1,-4.3),vec2(2.55,-3.2)),min(bank(xz,vec2(2.55,-3.2),vec2(1.55,-1.95)),min(bank(xz,vec2(2.55,-3.2),vec2(3.2,-2.9)),min(bank(xz,vec2(3.2,-2.9),vec2(3.75,-2.3)),bank(xz,vec2(3.75,-2.3),vec2(3.7,-1.5))))));
+     bankAt+=.14*(ink-.6)+.1*(wet-.5);
+     tone=mix(tone,vec3(.768,.56,.432),1.-smoothstep(.27,.285,bankAt));
+     tone=mix(tone,vec3(.675,.445,.345),(1.-smoothstep(.12,.135,bankAt+.05*sin(xz.x*9.+xz.y*5.)))*.85);
      vec2 p=(xz-vec2(-1.765,6.39))*vec2(.78,1.09);
      tone=mix(tone,stoneTone,1.-smoothstep(.73,.82,length(p)-.246*ink));
      shelf*=smoothstep(.32,.456,atollPos.y);
@@ -865,15 +779,19 @@ const westShore=a=>exp(-(((a-2.25)/.72)**2))
 }
 
 // Red circulation routes and moving cells
-const routes=[]
+// Red and golden blood cells: smooth round discs with a dimple on each side.
+const routes=[],corpuscles=[]
+const discShape=(around,steps)=>{
+ const side=Array.from({length:steps+1},(_,i)=>{const r=sin(i/steps*PI/2);return [r,.78*sqrt(max(0,1-r*r))*(.24+1.9*r*r-1.06*r**4)]})
+ return new T.LatheGeometry([...side.map(([r,y])=>new T.Vector2(r,-y)),...side.slice(0,-1).reverse().map(([r,y])=>new T.Vector2(r,y))],around)
+}
 function road(xz,loop=true,count=5){
  const path=curve(xz.map(([x,z])=>[x,.492,z]),loop);routes.push(path.getPoints(110))
  tube(path,.084,0x963634);tube(curve(xz.map(([x,z])=>[x,.513,z]),loop),.071,0xb13e39)
  const len=path.getLength()
  for(let j=0;j<count;j++){
-  let g=group(),ph=rand(),r=R(.168,.225)
-  batch(g,()=>{obj(forms.Corpuscle,j%2?0xc7361e:0xe89524,0,0,0,r*1.09,r*1.24,r*1.09,gloss).rotation.x=.71;orb(-.048,r*.754,.072,.036,.026,.035,0xffef9b,lit)});pack(g)
-  update.push(t=>{let q=(ph+t*.48/len)%1;g.position.copy(path.getPointAt(loop?q:.5-.5*cos(q*tau)));g.position.y=.742+.041*sin(t*4+q*10);g.rotation.y=.76*sin(t*.63+ph*6);g.rotation.z=.29*cos(t*1.39+ph*6)})
+  const ph=rand(),r=R(.168,.225)
+  corpuscles.push({r:r*1.2,color:[0xef9f25,0xd5301f,0xf0b63a,0xe2401f][j%4],at:t=>path.getPointAt((q=>loop?q:.5-.5*cos(q*tau))((ph+t*.48/len)%1),pt),ph})
  }
 }
 
@@ -905,11 +823,14 @@ function tree(x,z,h,y=.47){
    obj(forms.Fir,[0x27543b,0x39692e,0x69903c][j],x,y+h*(.525+j*.19),z,r,h*.27,r,leafWash).rotation.y=x+1.6*j
   }
  }else{
-  const color=pick([0x365b32,0x7e992e,0x254734,0xa0b733,0x2f6034,0x557d2c,0x77972e])
+  let color=pick([0x365b32,0x7e992e,0x254734,0xa0b733,0x2f6034,0x557d2c,0x77972e])
+  // Deep blue-green crowns gather beside the slope and shade the other groves.
+  const own=sin(x*12.99+z*78.23)*43758.5453,teal=own-Math.floor(own)<(x>.9&&z<.2?.6:.3)
+  if(teal)color=[0x1d5a50,0x276558,0x1f4f4d][Math.floor(abs(own*7))%3]
   obj(forms.Canopy,color,x,y+h*.681,z,a,h*.393,a,leafWash).rotation.y=x*5
   for(let j=0;j<3;j++){
    let q=x*3+j*2.4
-   obj(forms.Canopy,C(color).multiplyScalar(1.07+.26*j),x+a*.53*cos(q),y+h*(.68+j*.094),z+a*.53*sin(q),a*.65,a*.69,a*.64,leafWash).rotation.y=q
+   obj(forms.Canopy,C(color).multiplyScalar(teal?.92+.16*j:1.07+.26*j),x+a*.53*cos(q),y+h*(.68+j*.094),z+a*.53*sin(q),a*.65,a*.69,a*.64,leafWash).rotation.y=q
   }
   for(let j=0;j<5;j++){
    let q=j*2.4+z
@@ -953,7 +874,7 @@ function drift(){
  geo.setAttribute('position',new T.Float32BufferAttribute(positions,3));geo.setIndex(indices);geo.computeVertexNormals()
  obj(geo,0xf9f5f1)
  // Soft overlapping banks round off the slope instead of a line of boulders.
- const bank=new T.SphereGeometry(1,26,16),h=j=>{const v=sin(j*91.7)*43758.5453;return v-Math.floor(v)}
+ const bank=new T.SphereGeometry(1,16,10),h=j=>{const v=sin(j*91.7)*43758.5453;return v-Math.floor(v)}
  const heap=(u,t,w,d,lift)=>{const [x,y,z]=pos(u,t);obj(bank,h(u*9+t*31)<.3?0xefe6e0:0xf9f4ef,x,.4,z,w,y-.4+lift,d).rotation.y=u*2+t}
  for(let j=0;j<44;j++){
   const t=.03+.94*(j>>1)/21,edge=j%2?1:-1
@@ -962,14 +883,15 @@ function drift(){
  for(let j=0;j<9;j++){heap(-.7+.175*j,.035+.02*h(j+3),.34,.3,.0);heap(-.7+.175*j,.95,.34,.32,.03)}
  for(let j=0;j<16;j++)heap(1.45*(h(j+20)-.5),.1+.8*h(j+40),.3+.2*h(j),.24+.16*h(j+9),.02)
  // Pines stand in groups with snow resting on their boughs.
+ const flake=new T.SphereGeometry(1,6,4),snow=(x,y,z,w,h,d)=>obj(flake,0xfbf6ee,x,y,z,w,h,d)
  const fir=(x,y,z,k)=>{
   cyl(x,y+.05*k,z,.022*k,.2*k,0x6a4a3a)
   for(let n=0;n<4;n++){
    const r=(.165-.035*n)*k,Y=y+(.15+.12*n)*k
    obj(forms.Fir,[0x2f5b3c,0x3c6d3c,0x4b7d40,0x5b8b46][n],x,Y,z,r,.13*k,r,leafWash).rotation.y=n+x*7
-   for(let m=0;m<4-(n>2);m++){const a=m*1.75+n*1.1+x*5;orb(x+.66*r*cos(a),Y+.035*k,z+.66*r*sin(a),.042*k,.026*k,.036*k,0xfbf6ee)}
+   for(let m=0;m<4-(n>2);m++){const a=m*1.75+n*1.1+x*5;snow(x+.66*r*cos(a),Y+.035*k,z+.66*r*sin(a),.042*k,.026*k,.036*k)}
   }
-  orb(x,y+.62*k,z,.03*k,.045*k,.03*k,0xfbf6ee)
+  snow(x,y+.62*k,z,.03*k,.045*k,.03*k)
  }
  // Grass shows through where the pines and the top station stand.
  for(const [cu,ct,ru,rt] of [[-.68,.55,.36,.25],[.68,.22,.36,.16],[.62,.84,.36,.11]])for(const [k,c,up] of [[1,0xd9dbb8,.1],[.74,0xc0cb94,.112]]){
@@ -1321,12 +1243,14 @@ for(let [x,z] of [[6.43,-4.91],[7.14,-5.34],[7.93,-4.834],[9.64,-1.329],[11.71,-
  obj(forms.Dune,0xcdb3a0,x,.483,z,.468,.077,.381,shadeWash)
  antibody(x,.55,z,0xcb86e2,.781)
 }
+for(const [x,z,r,color] of [[2.36,-1.42,.3,0xd5301f],[2.3,-.12,.3,0xe8641f],[.98,-.62,.27,0xd5301f]])corpuscles.push({r,color,ph:x*.37,still:true,at:()=>pt.set(x,0,z)})
 // Microbial colonies
 for(let j=0;j<130;j++){
  let a=R(0,tau),s=R(.07,.95),[x,,z]=rim(3,a,s)
  if(x>-10.26-.31*(z-7.5)||s>.89)continue
  rand();rand() // these cells are painted into the ground; the draw keeps later scenery in place
 }
+germ(1.72,.68,.36,.17,0xf0702a)
 function germ(x,y,z,r,c,tip=0xffae45){
  obj(forms.Cell,c,x,y,z,r,r,r,gloss)
  for(let i=0;i<22;i++){
@@ -1714,11 +1638,11 @@ function dragon(id,route,scale){
       geo.setAttribute('position',new T.Float32BufferAttribute(pos,3));geo.setIndex(ix);geo.computeVertexNormals()
       obj(geo,web[i-1],0,0,0,1,1,1,scaleWash)
      }
-    });pack(fan);fan.children.forEach(m=>m.material.side=T.DoubleSide)
+    });pack(fan);fan.children.forEach(m=>{m.material=m.material.clone();m.material.side=T.DoubleSide})
     const v=[0,0,0,...elbow,...wrist,.04,-.07,-.58]
     const geo=new T.BufferGeometry();geo.setAttribute('position',new T.Float32BufferAttribute(v,3))
     geo.setIndex([0,1,2,0,3,1,1,3,2]);geo.computeVertexNormals();obj(geo,web[4],0,0,0,1,1,1,scaleWash)
-   });pack(arm);arm.children.filter(m=>m.isMesh).forEach(m=>m.material.side=T.DoubleSide)
+   });pack(arm);arm.children.filter(m=>m.isMesh).forEach(m=>{m.material=m.material.clone();m.material.side=T.DoubleSide})
   }
  })
  pack(torso)
@@ -1739,6 +1663,7 @@ function dragon(id,route,scale){
  const cast=[],pigments=[]
  dragon.traverse(o=>{
   if(!o.isMesh)return
+  o.material=o.material.clone() // each dragon glows on its own at night
   if(o.material.emissive)pigments.push(o.material);const silhouette=new T.Mesh(o.geometry,shadowMat)
   silhouette.matrixAutoUpdate=false;shadow.add(silhouette)
   cast.push([o,silhouette])
@@ -2043,13 +1968,14 @@ for(let a of [[[-3.57,2.3],[-2.89,2.61],[-2.16,2.98],[-1.4,3.81]],[[-.82,1.68],[
   box(p.x,.54,p.z,.161,.017,.126,0xe6d9b7).rotation.y=Math.atan2(v.x,v.z)
  }
 }
-// Stalks bend toward the beach outside each research station.
+// Soft clumps of rounded pads, light on top and deep green underneath.
 function agave(x,z,k){
- for(let i=0;i<8;i++){
-  let a=i*2.4,h=k*(.69+.27*sin(3.7*i))
-  const tip=[x+k*.42*cos(a),.48+h,z+k*.42*sin(a)]
-  rod([x,.467,z],tip,k*.101,[0x457340,0x83a530,0x617f2b][i%3],clay,cone)
-  obj(forms.Dune,i%2?0x89aa3b:0x436837,tip[0],tip[1]-.048,tip[2],k*.106,k*.25,k*.1,leafWash).rotation.z=-.51*cos(a)
+ for(let i=0;i<5;i++){
+  const a=i*2.4+x*3,out=i?k*.34:0,X=x+out*cos(a),Z=z+out*.8*sin(a),n=i%2?2:3,r=k*(i?.2:.25)
+  for(let j=0;j<n;j++){
+   const y=.47+r*(.7+1.12*j),s=r*(1-.17*j)
+   orb(X+.12*r*sin(j*3+i),y,Z,s,s*.92,s*.95,[0x5f8d3c,0x8db548,0xabc957][min(2,j+(i?0:1)*(j>0))],leafWash)
+  }
  }
 }
 for(let [x,z] of [[-15.42,-2.84],[-15.66,-2.34],[-13.45,-.49],[-7.41,-2.23],[-7.67,-4.17],[-8.53,-.81],[-9.38,8.16],[-7.94,5.481],[-8.03,11.726],[-10.32,6.35],[-.24,8.04],[.37,8.22],[8.56,-1.72],[12.88,-.87],[1.11,4.36],[-4.1,2.67],[2.48,.33]])agave(x,z,.477)
@@ -2189,8 +2115,24 @@ for(const [x,z,w,h] of [[5.12,3.79,.828,.419],[-12.47,-2.52,.579,.562],[-9.256,1
 }
 footprintTexture.needsUpdate=true
 finish()
+{
+ const mesh=new T.InstancedMesh(discShape(26,9),discWash,corpuscles.length),o=new T.Object3D()
+ mesh.castShadow=mesh.receiveShadow=true;mesh.frustumCulled=false;scene.add(mesh)
+ corpuscles.forEach((c,i)=>mesh.setColorAt(i,C(c.color)))
+ lod.push([mesh,mesh.geometry,discShape(16,5)])
+ o.rotation.order='YXZ'
+ // They tumble gently as they drift, and keep a dimple turned toward the reader.
+ update.push(t=>{
+  corpuscles.forEach((c,i)=>{
+   o.position.copy(c.at(t));o.position.y=c.still?.5+c.r*.72:.71+.035*sin(t*2.6+c.ph*40)
+   o.rotation.set(.8+.24*sin(t*.9+c.ph*17),yaw+.42*sin(t*.63+c.ph*6),0);o.scale.setScalar(c.r);o.updateMatrix();mesh.setMatrixAt(i,o.matrix)
+  });mesh.instanceMatrix.needsUpdate=true
+ })
+}
+const bound=new Set
 scene.traverse(o=>{
- if(o.isMesh&&o.material.isMeshStandardMaterial&&!landMats.includes(o.material))bindSurface(o.material)
+ const m=o.material
+ if(o.isMesh&&m.isMeshStandardMaterial&&!landMats.includes(m)&&!bound.has(m)){bound.add(m);bindSurface(m)}
 })
 const team=makeTeam(scene,dryPaint)
 for(const member of team.all)if(member.id!==37)poolAt(member.x,member.z,.111,.079,member.facing,.57)
@@ -2241,14 +2183,14 @@ const press=new T.ShaderMaterial({
 })
 page.add(new T.Mesh(new T.PlaneGeometry(2,2),press))
 function renderPlate(viewWidth,world=scene,camera=cam){
- const factor=(warm||software)?1:Math.min(1,544/canvas.width,420/canvas.height)
+ const factor=1
  const w=Math.max(1,Math.round(canvas.width*factor)),h=Math.max(1,Math.round(canvas.height*factor))
  if(sheet.width!==w||sheet.height!==h)sheet.setSize(w,h)
  press.uniforms.pixel.value.set(1/w,1/h)
  press.uniforms.unit.value=viewWidth/w
  gfx.setRenderTarget(sheet);gfx.render(world,camera)
  gfx.setRenderTarget(null);gfx.render(page,view2D)
- if(!warm){warm=true;dirty=!software}
+ if(!warm){warm=true;dirty=!software;$('preview').classList.add('gone');setTimeout(()=>$('preview').remove(),700)}
 }
 
 const locations=[
@@ -2384,7 +2326,7 @@ function portraitOf(actor){
  $('drawingPane').hidden=$('pairLabels').hidden=!paired
  if(paired){
   $('drawing').alt='Original illustration of '+actor.name
-  $('drawing').src=drawings[actor.id]
+  if(!$('drawing').src.endsWith(drawings[actor.id])){$('drawing').style.visibility='hidden';$('drawing').src=drawings[actor.id]}
  }
  $('profiles').hidden=false
  document.body.classList.add('inStudio')
@@ -2420,7 +2362,7 @@ function frameDrawing(actor,zoom){
  img.style.left=(W*.25+(.5-faceX[i])*h*ratio*zoom).toFixed(2)+'px'
  img.style.top=(start+(close-start)*zoom).toFixed(2)+'px'
 }
-$('drawing').onload=()=>{dirty=true}
+$('drawing').onload=()=>{$('drawing').style.visibility='';dirty=true}
 function closePortrait(){
  paired=false
  selectedPerson=null;dirty=true;shadowTime=-100
@@ -2541,6 +2483,7 @@ function selectStudy(i){
   $('study').hidden=false;document.body.classList.add('pair')
   touches.clear()
  }
+ if(!$('mapDrawing').src)$('mapDrawing').src=$('mapDrawing').dataset.src
  study=(i+studies.length)%studies.length
  Array.from(choices.children).forEach((b,j)=>b.setAttribute('aria-pressed',j===study))
  framePair()
@@ -2562,7 +2505,7 @@ function framePair(){
  Object.assign(canvas.style,{inset:'auto',left:stack?'0px':W+'px',top:(stack?H+cap*2:cap)+'px'})
  const [label,cx,cy,w,h]=studies[study],scale=min(W/w,H/h)
  Object.assign(labels3d.style,{display:study===0?'block':'none',left:((stack?0:W)+W/2-cx*scale)+'px',top:((stack?H+cap*2:cap)+H/2-cy*scale)+'px',width:1920*scale+'px',height:1176*scale+'px',clipPath:'inset(0 0 0 '+max(0,cx*scale-W/2)+'px)'})
- Object.assign($('drawing').style,{width:1920*scale+'px',left:(W/2-cx*scale)+'px',top:(H/2-cy*scale)+'px'})
+ Object.assign($('mapDrawing').style,{width:1920*scale+'px',left:(W/2-cx*scale)+'px',top:(H/2-cy*scale)+'px'})
  gfx.setPixelRatio(density());gfx.setSize(W,H)
  span=W/(50*scale);yaw=az=0;pitch=el=Math.asin(.66);zoom=magnify=1
  focus.set((cx-960)/50,.24,(cy-665)/33);aim.copy(focus);dirty=true
@@ -2573,7 +2516,7 @@ $('studyPlay').onclick=()=>$('play').click()
 if(location.hash==='#compare')selectStudy(0)
 
 
-let last=performance.now(),time=0,shadowTime=-100,contextLost=false
+let last=performance.now(),time=0,shadowTime=-100,contextLost=false,beat=0,dirtyTeam=true
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true})
 canvas.addEventListener('webglcontextrestored',()=>{
  contextLost=false;warm=false;dirty=true;shadowTime=-100
@@ -2583,8 +2526,9 @@ canvas.addEventListener('webglcontextrestored',()=>{
 addEventListener("resize",()=>dirty=true)
 function frame(now){
  requestAnimationFrame(frame)
- if(contextLost)return;const dt=max(0,min((now-last)*.001,.09));if(!software&&!paused&&warm&&pace.sample(now-last))applyPace();last=now
+ if(contextLost)return;const dt=max(0,min((now-last)*.001,.09));if(!steady&&!paused&&warm&&pace.sample(now-last))applyPace();last=now
  if(!paused)time+=dt
+ if(posing!==!!selectedPerson){posing=!posing;gfx.setPixelRatio(density());gfx.setSize(W,H);dirty=true}
  if(selectedPerson){
   if(paused&&!dirty&&abs(portraitZoom-portraitTarget)<.001)return
   dirty=false
@@ -2616,7 +2560,10 @@ function frame(now){
  windows.emissive.set(0xffad31).multiplyScalar(light*1.21)
  uniforms.t.value=palette.tick.value=time;uniforms.dark.value=light
  const w=span*.5/zoom,h=w*H/W
- team.draw(time,null,aim,w*2)
+ detail(zoom<1.75||pace.level>=3)
+ // People keep moving every frame up close; from far away slower devices refresh them less often.
+ if((beat=(beat+1)%(zoom>1.75?1:[1,2,3,4,4][pace.level]))===0||dirtyTeam)team.draw(time,null,aim,w*2,max(1,H/W/.66))
+ dirtyTeam=false
  Object.assign(cam,{left:-w,right:w,top:h,bottom:-h})
  const dest=aim.clone()
  if(study<0&&sel>=0){
@@ -2646,7 +2593,20 @@ function frame(now){
  p.firstElementChild.style.translate=left<110?'70px':left>W-110?'-70px':'0'
  })
 
- gfx.shadowMap.autoUpdate=false;gfx.shadowMap.needsUpdate=now-shadowTime>(software?128:pace.now.shadow);if(gfx.shadowMap.needsUpdate)shadowTime=now;renderPlate(2*w)
+ gfx.shadowMap.autoUpdate=false;gfx.shadowMap.needsUpdate=now-shadowTime>(steady&&software?128:pace.now.shadow);if(gfx.shadowMap.needsUpdate)shadowTime=now;renderPlate(2*w)
 }
-if(pace.level&&!software)applyPace()
-requestAnimationFrame(frame)
+settle();thin();if(pace.level)applyPace()
+scene.traverse(o=>{ // skip shadows a pixel or two wide, and small ones cast on open water
+ if(!o.isMesh||o.isInstancedMesh||!o.castShadow)return
+ o.geometry.computeBoundingSphere()
+ const r=o.geometry.boundingSphere.radius*o.matrixWorld.getMaxScaleOnAxis(),x=o.matrixWorld.elements[12],z=o.matrixWorld.elements[14]
+ if(r<.11||r<.6&&[0,1,2,3].every(id=>insideLand(id,x,z)>1.2))o.castShadow=false
+})
+// Prepare the paint programs in the background while the preview picture shows.
+{
+ const begin=()=>{if(begin.done)return;begin.done=true;last=performance.now();requestAnimationFrame(frame)}
+ detail(true);gfx.setRenderTarget(sheet)
+ const ready=Promise.all([Promise.all(loading),gfx.compileAsync(scene,cam)])
+ gfx.setRenderTarget(null)
+ ready.then(begin,begin);setTimeout(begin,6000)
+}

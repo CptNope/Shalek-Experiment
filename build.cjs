@@ -15,19 +15,25 @@ const bundle = esbuild.buildSync({
   legalComments: 'inline'
 }).outputFiles[0].text
 
-const script = bundle.replace('GOUACHE_PLATE', asset('gouache.png')).replace(/<\/script/gi, '<\\/script')
+// Pass --standalone <file> to embed the reference drawings for offline use.
+// The published page fetches them only when a visitor opens a comparison.
+const standalone = process.argv[process.argv.indexOf('--standalone') + 1 || Infinity]
+const picture = name => standalone ? 'data:image/webp;base64,' + asset(name) : 'src/' + name
+const paints = [0, 1, 2, 3, 4].map(i => JSON.stringify('data:image/webp;base64,' + asset('paint-' + i + '.webp'))).join()
+const script = bundle.replace('PAINTS', () => paints).replace(/<\/script/gi, '<\\/script')
 const html = read('src/viewer.html.in')
   .replace('FONT', font('manrope'))
-  .replace('MAPSOURCE', asset('map.webp'))
+  .replace('MAPSOURCE', picture('map.webp'))
+  .replace('PREVIEW', asset('preview.webp'))
   .replace('ORIGINALBANNER', asset('banner.webp'))
   .replace('ORIGINALLOGO', asset('logo.svg'))
   .replace('HANDFACE', font('caveat'))
   .replace('TEAMREFERENCES', () => JSON.stringify(
     require('./src/illustrations/sources.json').map(file => file &&
-      'data:image/webp;base64,' + asset('illustrations/' + path.basename(file)))
+      picture('illustrations/' + path.basename(file)))
   ))
   .replace('CODE', () => script)
 
 const licenses = ['three', '@fontsource-variable/caveat', '@fontsource-variable/manrope']
   .map(name => read('node_modules/' + name + '/LICENSE')).join('')
-fs.writeFileSync(path.join(__dirname, 'index.html'), html + '\n<!--\n' + licenses + '\n-->')
+fs.writeFileSync(standalone || path.join(__dirname, 'index.html'), html + '\n<!--\n' + licenses + '\n-->')

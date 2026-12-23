@@ -1,0 +1,10 @@
+<!doctype html><meta charset="utf-8"><title>Surface swatches</title>
+<img id="plate" src="gouache.png" hidden>
+<script type="module">
+import {swatches} from './paint-tiles.mjs'
+const plate=document.getElementById('plate');await plate.decode()
+swatches(plate).forEach((paper,i)=>{
+ const a=document.createElement('a');a.download='paint-'+i+'.webp';a.href=paper.toDataURL('image/webp',.9);a.append(paper);document.body.append(a)
+})
+document.title='ready'
+</script>
