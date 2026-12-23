@@ -39,6 +39,24 @@ python3 rig.py work/08 ../../src/people/8.bin 18000
 
 Set `TRUST=1` for `paint.py` when someone holds a pet or prop, `TILT=1` for a drawing that leans, and `PAIRS` to match points by hand when no face is found.
 
+## Clean up the baked textures
+
+Keep the outputs of `rig.py` in a separate folder. The original set is also available in `src/people` at commit `661b4c0`. Always start from those files to avoid repeatedly compressing the colours.
+
+From the repository root, use Node 24 and install Sharp for this offline step. The website has no dependency on it.
+
+```sh
+npm install --no-save --package-lock=false sharp@0.35.5
+export PORTRAIT_INPUT=/path/to/rig-exports
+node tools/portraits/cleanup/bake.cjs 0 1
+node build.cjs
+node --test
+```
+
+Omit the numbers to rebuild all 38 figures. In PowerShell, set `$env:PORTRAIT_INPUT` to the input folder. The script reads numbered files such as `0.bin` and replaces the corresponding files in `src/people`.
+
+The bake fits the original drawing to each head, tests which surfaces are visible and uses the skeleton and the per-person settings in `materials.cjs` to colour hidden areas. Eight depth views help choose a surface where UVs overlap. A final pass extends the colours into the gaps between UV islands for texture filtering. Portrait 13 has a separate UV patch on its forearm. Vertices along that seam are duplicated with identical positions, normals and joint weights. All figures retain the same triangle surfaces and skeletons. Recheck the settings in the bind pose if the underlying shape changes.
+
 ## Known limits
 
 - Fingers move together, and a sleeve stretches a little on a big wave.
