@@ -15,6 +15,8 @@ An interactive Three.js interpretation of the [Shalek Lab homepage](https://shal
 | Draw commands, busiest frame | 1,294 | 324 |
 | Typical frame on a PC with Intel Iris Xe graphics | 62 ms | 29 ms |
 
+On an Android phone, the full map and close-ups run at 60 frames per second at full quality.
+
 ## Controls
 
 - Drag to orbit, scroll or pinch to zoom, and Shift-drag to pan.
