@@ -53,7 +53,7 @@ if k.sum()<5:k=(fh>-8)&(fb>-8)
 d=(fb-fh*r)[k];zc=float(np.median(d))+float(shift[2])
 # settle it on the necks alone, just under the chin: same front, same height
 def ring(Q,ok):
-    k=ok&(Q[:,1]<ntop-.008)&(Q[:,1]>ntop-.04)&(np.abs(Q[:,0]-axis[0])<.035)&(np.abs(Q[:,2]-axis[2])<.16)
+    k=ok&(Q[:,1]<ntop-.008)&(Q[:,1]>ntop-.04)&(np.abs(Q[:,0]-axis[0])<.035)&(np.abs(Q[:,2]-axis[2])<.085)
     if k.sum()<25:return None
     q=Q[k];d=q[:,2];return np.median(q[d>=np.percentile(d,88)],0)
 bsk=np.zeros(len(P),bool);bsk[np.unique(sf)]=True;rb=ring(P,bsk);rb=ring(P,np.ones(len(P),bool)) if rb is None else rb
@@ -77,6 +77,10 @@ if bn.sum()>40 and g_.sum()>60:
 HN=H['N']@Mh.T@Mb;c=HV[H['F']].mean(1);print('size',round(r,3),'throat match over',int(k.sum()),'px, spread',np.percentile(d-np.median(d),[10,90]).round(3),'neck top at',int(nx),int(ny))
 rad=np.hypot(c[:,0]-axis[0],c[:,2]-axis[2]);HR=[float(v) for v in os.environ.get('HAIR','').split(',') if v];hair=np.linalg.norm((lab-np.array(HR))*[.6,1.2,1.2],axis=1)<float(os.environ.get('HAIRTOL','17')) if HR else ~skin
 if skin.any() and HR:hair&=~skin|(np.linalg.norm((lab-np.array(HR))*[.6,1.2,1.2],axis=1)<np.linalg.norm((lab-np.array(SK))*[.6,1.2,1.2],axis=1))
+if os.environ.get('LONG') and 'own' in H.files: # the model's own colours know its bare shoulders from its hair, whatever was painted there
+    ow=paint(H,H['own'].astype(np.float32)/255);yf=H['V'][H['F']].mean(1)[:,1];face=skin&(c[:,1]>ntop+.03);crown=hair&(yf>np.percentile(yf,85))
+    if face.sum()>200 and crown.sum()>200:
+        a_,b_=np.median(ow[face],0),np.median(ow[crown],0);bare=np.linalg.norm(ow-a_,axis=1)<np.linalg.norm(ow-b_,axis=1);print('bare shoulders',int((bare&hair&(c[:,1]<ntop)).sum()));hair&=~bare
 keep=(c[:,1]>ntop-np.where(c[:,2]<axis[2]-.01,.006,skirt))|(hair if os.environ.get('LONG') else np.zeros(len(hair),bool)) # one straight cut; only long hair goes on below it
 CH=float(os.environ.get('CHIN','0'));fyd=hy[H['F']].mean(1);keep|=(fyd<CH)&(hz[H['F']].mean(1)*r+zc>-.2) # the chin stays, even when it dips below the collar
 from scipy.sparse import coo_matrix
@@ -97,9 +101,11 @@ part=np.r_[np.zeros(len(Fh)),np.ones(len(Fb))]
 # animals: same size and place as drawn, upright, turned the way they were drawn, feet on the floor unless they sit on someone
 floor=V[:,1].min();yaw=lambda M:np.arctan2(M[0,2],M[2,2])
 for j,(pp,pl,zp,*mode) in enumerate(json.loads(os.environ.get('PETS','[]'))):
-    Z=np.load(pp+'_mesh.npz');Mp,sp,txp,typ,kp=cam(Z);px_,py_,_=drawn(Z['V'],Mp,sp,txp,typ,kp,pl);r_=unit(sp,pl)/unit(sb,bpl)*(mode[1] if len(mode)>1 else 1);q=yaw(Mp)-yaw(Mb);c,s_=np.cos(q),np.sin(q);Ry=np.array([[c,0,s_],[0,1,0],[-s_,0,c]]);W_=Z['V']@Ry.T*r_;NP=Z['N']@Ry.T
+    Z=np.load(pp+'_mesh.npz');Mp,sp,txp,typ,kp=cam(Z);px_,py_,_=drawn(Z['V'],Mp,sp,txp,typ,kp,pl);r_=unit(sp,pl)/unit(sb,bpl)*(mode[1] if len(mode)>1 and mode[0]!='perch' else 1);q=yaw(Mp)-yaw(Mb);c,s_=np.cos(q),np.sin(q);Ry=np.array([[c,0,s_],[0,1,0],[-s_,0,c]]);W_=Z['V']@Ry.T*r_;NP=Z['N']@Ry.T
     ce=np.array([(px_.min()+px_.max())/2,(py_.min()+py_.max())/2]);w=1-kb*zp;pt=np.array([(((ce[0]-bpl[3])*bpl[0]+bpl[1])/R-txb)/sb*w,(tyb-((ce[1]-bpl[4])*bpl[0]+bpl[2])/R)/sb*w,zp])@Mb;W_+=pt-(W_.max(0)+W_.min(0))/2
-    if not mode or not mode[0]:W_[:,1]+=floor-W_[:,1].min()
+    if mode and mode[0]=='perch': # sits on whatever shoulder is under this x,z, at this height
+        W_*=mode[3]/np.ptp(W_[:,1]);W_-=(W_.max(0)+W_.min(0))/2;top_=P[(np.abs(P[:,0]-mode[1])<.03)&(np.abs(P[:,2]-mode[2])<.03)][:,1].max();W_+=np.array([mode[1],top_-W_[:,1].min()-.008+(mode[4] if len(mode)>4 else 0),mode[2]])
+    elif not mode or not mode[0]:W_[:,1]+=floor-W_[:,1].min()
     elif isinstance(mode[0],list):W_+=np.array(mode[0])
     Tp=Image.open(pp+'_tex.png').convert('RGB').resize((n,n));T.paste(Tp,(j*n,n));Fp=ok(Z,Z['F']);_,wi=np.unique(np.round(Z['V'],5),axis=0,return_inverse=True);g_=wi.ravel()[Fp];_,cp=connected_components(coo_matrix((np.ones(len(g_)*2),(np.r_[g_[:,0],g_[:,1]],np.r_[g_[:,1],g_[:,2]])),(g_.max()+1,)*2),directed=False);cp=cp[g_[:,0]];ar=np.bincount(cp,np.linalg.norm(np.cross(Z['V'][Fp[:,1]]-Z['V'][Fp[:,0]],Z['V'][Fp[:,2]]-Z['V'][Fp[:,0]]),axis=1)/2);lo_=np.full((len(ar),3),9.);h_=-lo_;cen=Z['V'][Fp].mean(1);np.minimum.at(lo_,cp,cen);np.maximum.at(h_,cp,cen);thin=ar/(((h_-lo_)**2).sum(1)+1e-9)<.06;Fp=Fp[~thin[cp]];print('whiskers dropped',int(thin[cp].sum())) # loose whiskers read as scratches at this size
     F=np.r_[F,Fp+len(V)];V=np.r_[V,W_];N=np.r_[N,NP];UV=np.r_[UV,Z['UV']%1*.5+[j*.5,0]];part=np.r_[part,np.full(len(Fp),2+j)];print('animal',pp,'size',round(r_,3),W_.min(0).round(3),W_.max(0).round(3))

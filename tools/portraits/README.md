@@ -4,16 +4,23 @@ Each portrait in `src/people/` starts from one flat drawing and ends as a small 
 
 ## Steps
 
-1. **Shape.** [TRELLIS.2](https://github.com/microsoft/TRELLIS.2) turns the drawing into a rough 3D model. It runs in ComfyUI on a laptop with an 8 GB graphics card, about 90 seconds each. Each person gets two takes, and the better one is picked by eye.
-2. **Paint.** `paint.py` finds the angle the artist drew from, lines up the eyes, nose and mouth, and paints the drawing back onto the model. The model's own colours come out very dark, so they are only used as hints. Sides the drawing can't show borrow colour from the nearest painted surface, measured by walking over the body.
-3. **Seams.** `seams.py` splits the figure into pieces, such as shirt, arm, sock and sole, along the borders in the model's own dark paint. Drawing paint that spilled over a border is removed, and sides nobody drew take the colour of their own piece. When the model's paint is unclear, run the same TRELLIS.2 job with another texture seed: the shape is identical, and `seams.py` can read the borders from that copy.
-4. **Touch up.** `grid.py` shows four measured views. Spots hidden behind a pet or a sleeve get a colour by hand in `people/<number>.json`, and `touch.py` applies it.
-5. **Joints.** `joints.py` finds shoulders, elbows, knees and so on with MediaPipe, from three angles at once.
-6. **Rig and shrink.** `rig.py` runs in Blender. It drops surfaces nobody can see, such as the shirt under a jacket, then cuts the model to about 14,500 triangles (18,000 with pets), keeping more where two colours meet, bakes a 1024-pixel WebP picture, attaches the surface to a skeleton, and writes one compact file.
+Pieces are cut and joined with `parts/make.py`, which runs every step below for one person.
+
+1. **Take the drawing apart.** The head, the body and each pet are cut out separately. Qwen-Image-Edit-2511 redraws each piece on its own, filling in what another piece was covering. `orig.py` then puts the original drawing's own pixels back wherever the two agree.
+2. **Shape.** [TRELLIS.2](https://github.com/microsoft/TRELLIS.2) turns each piece into a 3D model. Both models run in ComfyUI on a laptop with an 8 GB graphics card. A head modelled alone gets all the detail that a whole group used to share.
+3. **Clean.** `strip.py` takes off the plain shirt that comes with a head, and `cap.py` the white cap on a neck.
+4. **Paint.** `multipaint.py` finds the angle the artist drew from, fits the drawing onto the model and paints it. Everywhere else keeps the model's own shading, with each of its colours shifted to the matching colour in the drawing.
+5. **Join.** `join.py` sets the head on the neck and places the pets. Both pieces came from the same drawing, so the drawing says where they go. `dab.py` removes specks, `tuck.py` folds a flared neck back into a collar, and `touch.py` recolours a box by hand.
+6. **Joints.** `joints.py` finds shoulders, elbows, knees and so on with MediaPipe, from three angles at once.
+7. **Rig and shrink.** `rig.py` runs in Blender. It cuts the person to 18,000 triangles (24,000 with pets; Karla has 32,000), bakes a 2048-pixel WebP picture, attaches the surface to a skeleton, and writes one compact file.
 
 Movement is not stored in the files. `src/portrait-body.mjs` moves every skeleton with the same code: breathing, shifting weight, looking around and greeting.
 
 ## Settings for each person
+
+`parts/people.json` holds the settings of the current figures, by drawing number. `parts/geo.json` says how each piece was cut from its drawing, and `parts/pose.json` holds the face and body points found in the drawings. From `people/<number>.json`, only `wave`, `headshare` and Alex's `free` still count. The rest belongs to the first set.
+
+The options of `people/<number>.json`, which also work under `rig` in `parts/people.json`:
 
 `people/<number>.json` may hold:
 
@@ -27,7 +34,9 @@ Movement is not stored in the files. `src/portrait-body.mjs` moves every skeleto
 | `still` | Boxes that never move, for a pet joined to a leg |
 | `sunglasses` | Hangs a pair on the collar (Alex) |
 
-## Run it again
+## The first set, made from whole drawings
+
+These scripts made the figures up to commit `03d249c`.
 
 ```sh
 pip install bpy trimesh opencv-python numba scipy pillow playwright
@@ -48,7 +57,8 @@ Set `TRUST=1` for `paint.py` when someone holds a pet or prop, `TILT=1` for a dr
 - A few triangles in each model have a texture position that wraps from 1 to 0. Drawn plainly, they cross the whole picture and leave thin dashes on someone's back. Every script skips them.
 - Blender's unwrap can fold a patch over itself, so two places share one bit of paint. `rig.py` gives those triangles their own patch.
 - `seams.py` cleans hair off cheeks only if the joints file already exists, so run it again after `joints.py`.
-## Clean up the baked textures
+
+## Clean up the baked textures of the first set
 
 Keep the outputs of `rig.py` in a separate folder. The original set is also available in `src/people` at commit `661b4c0`. Always start from those files to avoid repeatedly compressing the colours.
 
@@ -70,4 +80,6 @@ The bake fits the original drawing to each head, tests which surfaces are visibl
 
 - Fingers move together, and a sleeve stretches a little on a big wave.
 - Backs are a best guess, because nobody drew them.
-- Small print and thin lines, such as a drinking straw or racket strings, are lost.
+- Jeff's racket has a solid face, and Tammy's leash ends in the air.
+- Some neck edges are slightly ragged up close.
+- Jim and Sonny nod instead of waving, because their hands rest on their shorts.

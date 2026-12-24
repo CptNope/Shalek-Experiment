@@ -7,7 +7,7 @@ g=trimesh.load(sys.argv[1]).to_geometry();T=np.array(g.visual.material.baseColor
 w=(L[:,0]>72)&(np.hypot(L[:,1],L[:,2])<14);nb=cKDTree(P).query(P,k=7)[1];w=w[nb].mean(1)>.5
 U=np.array(g.visual.uv)%1;cv_=T[((1-U[:,1])*1023).astype(int),(U[:,0]*1023).astype(int)].astype(np.float32)/255;l_=cv2.cvtColor(cv_[None],cv2.COLOR_RGB2LAB)[0];pale=(l_[:,0]>55)&(np.hypot(l_[:,1],l_[:,2])<14);w|=pale[F].any(1)|((L[:,0]>55)&(np.hypot(L[:,1],L[:,2])<14)) # and its pale edge along the hair
 # grow over the shirt's own shading: grey next to white, as long as the change is gentle
-low=y<float(sys.argv[3] if len(sys.argv)>3 else .45);w&=low;nb12=cKDTree(P).query(P,k=9)[1];gr=(np.hypot(L[:,1],L[:,2])<17)&(L[:,0]>32)&low;soft=np.linalg.norm(L[nb12]-L[:,None],axis=2)<9
+low=y<float(sys.argv[3] if len(sys.argv)>3 else .45);w&=low;nb12=cKDTree(P).query(P,k=9)[1];gr=(np.hypot(L[:,1],L[:,2])<17)&(L[:,0]>float(__import__('os').environ.get('DARKEST','32')))&low;soft=np.linalg.norm(L[nb12]-L[:,None],axis=2)<9
 for _ in range(400):
     n_=w|(gr&(w[nb12]&soft).any(1))
     if (n_^w).sum()<5:break

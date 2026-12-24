@@ -81,8 +81,9 @@ for spec in sys.argv[3:]:
     # pull colour in from inside the drawing's own outline, so no background can bleed
     er=cv2.erode(al,np.ones((int(os.environ.get('INSET','5')),)*2,np.uint8));_,lb=cv2.distanceTransformWithLabels(1-er,cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL);y,x=np.where(er);lut=np.zeros((lb.max()+1,2),int);lut[lb[y,x]]=np.stack([y,x],1);rgb=im[...,:3][lut[lb][...,0],lut[lb][...,1]]
     qx=X@M.T;qx[:,:2]/=(1-pk*qx[:,2:3]);pu=((qx[:,0]*s+tx)*R).astype(np.float32);pv=((ty-qx[:,1]*s)*R).astype(np.float32);du=at(u,pu,pv,cv2.INTER_LINEAR);c=at(rgb,pu+du[:,0]-.5,pv+du[:,1]-.5,cv2.INTER_CUBIC).astype(np.float32)
-    zz=cv2.erode(np.where(zb<-1e8,9,zb).astype(np.float32),np.ones((1,1)));vis=qx[:,2]>zb[np.clip(pv,0,R-1).astype(int),np.clip(pu,0,R-1).astype(int)]-.006;fz=(Y@M.T)[:,2];w=np.where(vis,np.clip((fz-.12)/.88,0,1),0)*pri;W.append(w);C.append(c);kx=pu+du[:,0];ky=pv+du[:,1];PU.append(np.stack([np.clip(kx,0,R-1),np.clip(ky,0,R-1)],1).astype(np.int32));BOX.append(np.any([(kx>b[0])&(ky>b[1])&(kx<b[2])&(ky<b[3]) for b in KEEP],0) if KEEP and len(W)==1 else np.zeros(len(X),bool))
+    zz=cv2.erode(np.where(zb<-1e8,9,zb).astype(np.float32),np.ones((1,1)));vis=qx[:,2]>zb[np.clip(pv,0,R-1).astype(int),np.clip(pu,0,R-1).astype(int)]-.006;fz=(Y@M.T)[:,2];w=np.where(vis,np.clip((fz-.12)/.88,0,1),0)*pri;FOLD=(qx[:,2]>zb[np.clip(pv,0,R-1).astype(int),np.clip(pu,0,R-1).astype(int)]-.03) if len(W)==0 else FOLD;W.append(w);C.append(c);kx=pu+du[:,0];ky=pv+du[:,1];PU.append(np.stack([np.clip(kx,0,R-1),np.clip(ky,0,R-1)],1).astype(np.int32));BOX.append(np.any([(kx>b[0])&(ky>b[1])&(kx<b[2])&(ky<b[3]) for b in KEEP],0) if KEEP and len(W)==1 else np.zeros(len(X),bool))
 W=np.array(W);C=np.array(C)
+if KEEP and os.environ.get('FIRM','0')!='0':z=BOX[0]&FOLD;W[0][z]=np.maximum(W[0][z],.8*W[0].max()) # folds round the mouth and eyes still take the drawing
 FLAT=None
 if os.environ.get('SAME'):
     # The model has colours of its own: crude, but always on the right thing. Sort them into a few materials, and turn down
@@ -110,6 +111,8 @@ if os.environ.get('SAME'):
         z=(kind==k)&sure;c=[BC[z] if z.sum()>200 else BC[kind==k]]+[C[i][(kind==k)&(W[i]>.5*W[i].max())] for i in range(len(W))];c=[q for q in c if len(q)>200] or [BC[kind==k]];mid.append(np.median(c[int(np.argmin([np.abs(q-np.median(q,0)).mean()+(4 if j else 0) for j,q in enumerate(c)]))],0))
     for k in range(K):print('  own',[int(v) for v in np.median(o[m][kind==k],0)],'drawn',[int(v) for v in mid[k]],'share',round(100*(kind==k).mean(),1),'seen',round(100*((kind==k)&(W[0]>.5*W[0].max())).sum()/max(1,(kind==k).sum()),1))
     mid=np.array(mid,np.float32)
+    for v in [v for v in os.environ.get('PAIR','').split(';') if v]: # own colour:drawn colour, where the automatic pairing is wrong
+        u_,w_=[np.array([float(x) for x in q.split(',')]) for q in v.split(':')];co=np.array([np.median(o[m][kind==k],0) for k in range(K)]);j=np.linalg.norm(co-u_,axis=1).argmin();mid[j]=w_;print('   paired',co[j],w_)
     if os.environ.get('SHADE'): # a deep shadow no drawing shows (under the jaw) belongs with the colour whose hue it shares, not with dark hair
         ow=np.array([np.median(ol[kind==k],0) for k in range(K)])/[.7,1.3,1.3];sn=np.array([((kind==k)&(W[0]>.5*W[0].max())).sum()/max(1,(kind==k).sum()) for k in range(K)])
         for k in np.flatnonzero(sn<.08):
@@ -132,12 +135,13 @@ if os.environ.get('SAME'):
         near=(im[q[:,1],q[:,0]]>0)&(W[i]>0)&~BOX[i];d=np.linalg.norm((L[i]-ml[kind])*[.8,1,1],axis=1);bad|=near&(d>9);print('   turned down',round(100*bad.mean(),1),'%');W[i][bad]=0
 if FLAT is not None and os.environ.get('REST'):
     # whatever no drawing shows keeps the model's own detail, moved to the drawing's colours
-    fine=cv2.bilateralFilter(o,9,28,9)[m].astype(np.float32);base=np.array([np.median(fine[kind==k],0) for k in range(K)]);gain=float(os.environ.get('DETAIL','.8'));fl=lab(fine)*[.7,1.3,1.3];cb=lab(base.astype(np.float32))*[.7,1.3,1.3];lum=fine.mean(1,keepdims=True)+8;own_=np.zeros_like(fine);tw=np.full((len(fine),1),1e-9,np.float32)
+    fine=cv2.bilateralFilter(o,9,28,9)[m].astype(np.float32);base=np.array([np.median(fine[kind==k],0) for k in range(K)]);gain=float(os.environ.get('DETAIL','.8'));fl=lab(fine)*[.7,1.3,1.3];cb=lab(base.astype(np.float32))*[.7,1.3,1.3];lum=fine.mean(1,keepdims=True)+8;own_=np.zeros_like(fine);bl_=np.zeros((len(fine),1),np.float32);tw=np.full((len(fine),1),1e-9,np.float32)
     for k in range(K): # shade smoothly from one tone of a material to the next, with no contour lines
-        kin=np.linalg.norm(mid-mid[k],axis=1)<38;w=(np.exp(-((fl-cb[k])**2).sum(1)/162.)*kin[kind]+(kind==k)*.02)[:,None].astype(np.float32);own_+=w*mid[k]*((lum/(base[k].mean()+8))**gain).clip(.4,1.6);tw+=w
-    own_/=tw
+        kin=np.linalg.norm(mid-mid[k],axis=1)<38;w=(np.exp(-((fl-cb[k])**2).sum(1)/float(os.environ.get('BLEND','420')))*kin[kind]+(kind==k)*.02)[:,None].astype(np.float32);own_+=w*mid[k];bl_+=w*(base[k].mean()+8);tw+=w
+    own_=own_/tw;fa=((lum*tw/bl_)**gain).clip(.4,1.6);own_*=np.minimum(fa,np.maximum(1,1+(fa-1)*np.clip((250-own_.max(1,keepdims=True))/60,0,1))).clip(None,252/np.maximum(own_.max(1,keepdims=True),1)) # light skin must not brighten into yellow
     for b_ in [v for v in os.environ.get('WIPE','').split(';') if v]: # invented logos: x0,x1,y0,y1 on the back
-        q=[float(v) for v in b_.split(',')];z=(X[:,0]>q[0])&(X[:,0]<q[1])&(X[:,1]>q[2])&(X[:,1]<q[3])&(X[:,2]<0);own_[z]=np.median(own_[z],0) if z.any() else 0;C=np.concatenate([C,own_[None].astype(C.dtype)]);W=np.concatenate([W,np.full((1,len(X)),float(os.environ['REST']),W.dtype)])
+        q=[float(v) for v in b_.split(',')];z=(X[:,0]>q[0])&(X[:,0]<q[1])&(X[:,1]>q[2])&(X[:,1]<q[3])&(X[:,2]<0);fe=np.clip(np.minimum(np.minimum(X[z,0]-q[0],q[1]-X[z,0]),np.minimum(X[z,1]-q[2],q[3]-X[z,1]))/.035,0,1)[:,None].astype(np.float32);own_[z]=own_[z]*(1-fe)+np.median(own_[z],0)*fe
+    C=np.concatenate([C,own_[None].astype(C.dtype)]);W=np.concatenate([W,np.full((1,len(X)),float(os.environ['REST']),W.dtype)])
 top=W.max(0);blend=(W/(top+1e-9))**10*(W>0);tot=blend.sum(0);T0=np.zeros((len(X),3),np.float32);T0=(C*blend[...,None]).sum(0)/np.maximum(tot,1e-9)[:,None];seen=top>.04
 for d in [x for x in os.environ.get('FILL','').split(',') if x]: # pictures of what is still blank, to be finished by an image model
     M=cam(np.radians(float(d)),0);q=V@M.T;_,vf,b=raster(np.stack([(q[:,0]*EX[0]+EX[1])*R,(EX[2]-q[:,1]*EX[0])*R],1),q[:,2],F,R,R);k=vf>=0;t=F[vf[k]];w=np.c_[b[k],1-b[k].sum(1)][...,None];p3=(V[t]*w).sum(1);n3=(N[t]*w).sum(1);n3/=np.linalg.norm(n3,axis=1,keepdims=True)+1e-9
