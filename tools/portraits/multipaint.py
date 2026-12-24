@@ -79,7 +79,7 @@ for spec in sys.argv[3:]:
     u=cv2.resize(u,(R,R),interpolation=cv2.INTER_CUBIC)*4
     mx=float(np.percentile(np.linalg.norm(u[k>0],axis=1),95));print('   eased by up to',round(mx,1),'px of',R)
     # pull colour in from inside the drawing's own outline, so no background can bleed
-    er=cv2.erode(al,np.ones((5,5),np.uint8));_,lb=cv2.distanceTransformWithLabels(1-er,cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL);y,x=np.where(er);lut=np.zeros((lb.max()+1,2),int);lut[lb[y,x]]=np.stack([y,x],1);rgb=im[...,:3][lut[lb][...,0],lut[lb][...,1]]
+    er=cv2.erode(al,np.ones((int(os.environ.get('INSET','5')),)*2,np.uint8));_,lb=cv2.distanceTransformWithLabels(1-er,cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL);y,x=np.where(er);lut=np.zeros((lb.max()+1,2),int);lut[lb[y,x]]=np.stack([y,x],1);rgb=im[...,:3][lut[lb][...,0],lut[lb][...,1]]
     qx=X@M.T;qx[:,:2]/=(1-pk*qx[:,2:3]);pu=((qx[:,0]*s+tx)*R).astype(np.float32);pv=((ty-qx[:,1]*s)*R).astype(np.float32);du=at(u,pu,pv,cv2.INTER_LINEAR);c=at(rgb,pu+du[:,0]-.5,pv+du[:,1]-.5,cv2.INTER_CUBIC).astype(np.float32)
     zz=cv2.erode(np.where(zb<-1e8,9,zb).astype(np.float32),np.ones((1,1)));vis=qx[:,2]>zb[np.clip(pv,0,R-1).astype(int),np.clip(pu,0,R-1).astype(int)]-.006;fz=(Y@M.T)[:,2];w=np.where(vis,np.clip((fz-.12)/.88,0,1),0)*pri;W.append(w);C.append(c);kx=pu+du[:,0];ky=pv+du[:,1];PU.append(np.stack([np.clip(kx,0,R-1),np.clip(ky,0,R-1)],1).astype(np.int32));BOX.append(np.any([(kx>b[0])&(ky>b[1])&(kx<b[2])&(ky<b[3]) for b in KEEP],0) if KEEP and len(W)==1 else np.zeros(len(X),bool))
 W=np.array(W);C=np.array(C)
@@ -97,6 +97,7 @@ if os.environ.get('SAME'):
     pk_=np.random.default_rng(2).choice(len(X),min(len(X),120000),replace=False);kp=kind[pk_];nn_=cKDTree(X[pk_]).query(X[pk_],k=9,workers=-1)[1];a_=np.repeat(np.arange(len(pk_)),9);b_=nn_.ravel();z=np.linalg.norm(ce[kp[a_]]-ce[kp[b_]],axis=1)<14;_,cc=connected_components(coo_matrix((np.ones(z.sum()),(a_[z],b_[z])),(len(pk_),)*2),directed=False);sz=np.bincount(cc);small=sz[cc]<float(os.environ.get('SCRAP','.0025'))*len(pk_)
     if small.any() and not small.all():
         big=np.flatnonzero(~small);kp=kp.copy();kp[small]=kp[big][cKDTree(X[pk_][big]).query(X[pk_][small])[1]];hit=cKDTree(X[pk_]).query(X,workers=-1)[1];z=small[hit];kind[z]=kp[hit][z];print('   scraps',round(100*z.mean(),2),'%')
+    _,kind=np.unique(kind,return_inverse=True);kind=kind.ravel();K=kind.max()+1 # groups that ended up empty are dropped
     for i in range(1,len(W)): # bring every made-up side to the tone of the real drawing, material by material
         for k in range(K):
             a=(kind==k)&(W[0]>.35*W[0].max());b=(kind==k)&(W[i]>.35*W[i].max())
@@ -107,7 +108,14 @@ if os.environ.get('SAME'):
     best=W.argmax(0);BC=C[best,np.arange(len(X))];sure=(W/np.maximum(1e-9,np.array([w.max() for w in W]))[:,None]).max(0)>.6;L=[lab(c) for c in C];mid=[]
     for k in range(K):
         z=(kind==k)&sure;c=[BC[z] if z.sum()>200 else BC[kind==k]]+[C[i][(kind==k)&(W[i]>.5*W[i].max())] for i in range(len(W))];c=[q for q in c if len(q)>200] or [BC[kind==k]];mid.append(np.median(c[int(np.argmin([np.abs(q-np.median(q,0)).mean()+(4 if j else 0) for j,q in enumerate(c)]))],0))
-    mid=np.array(mid,np.float32);ml=lab(mid);print('materials',[(tuple(int(v) for v in mid[k]),round(100*(kind==k).mean())) for k in range(K)]);FLAT=mid[kind];far=float(os.environ.get('FAR','26'))
+    for k in range(K):print('  own',[int(v) for v in np.median(o[m][kind==k],0)],'drawn',[int(v) for v in mid[k]],'share',round(100*(kind==k).mean(),1),'seen',round(100*((kind==k)&(W[0]>.5*W[0].max())).sum()/max(1,(kind==k).sum()),1))
+    mid=np.array(mid,np.float32)
+    if os.environ.get('SHADE'): # a deep shadow no drawing shows (under the jaw) belongs with the colour whose hue it shares, not with dark hair
+        ow=np.array([np.median(ol[kind==k],0) for k in range(K)])/[.7,1.3,1.3];sn=np.array([((kind==k)&(W[0]>.5*W[0].max())).sum()/max(1,(kind==k).sum()) for k in range(K)])
+        for k in np.flatnonzero(sn<.08):
+            j=min(np.flatnonzero(sn>=.12),key=lambda j:np.linalg.norm(ow[k,1:]-ow[j,1:])+.3*abs(ow[k,0]-ow[j,0]))
+            if np.linalg.norm(lab(mid[k:k+1])-lab(mid[j:j+1]))>30:print('   shadow',mid[k],'->',mid[j]*.86);mid[k]=mid[j]*.86
+    ml=lab(mid);print('materials',[(tuple(int(v) for v in mid[k]),round(100*(kind==k).mean())) for k in range(K)]);FLAT=mid[kind];far=float(os.environ.get('FAR','26'))
     # own colours are only believed inside a patch of one material: thin strips and edges are left to the drawings
     pick=np.random.default_rng(1).choice(len(X),min(len(X),150000),replace=False);nb=cKDTree(X[pick]).query(X,k=24,workers=-1)[1];sure=(kind[pick][nb]==kind[:,None]);same=np.linalg.norm(ml[kind[pick]][nb]-ml[kind][:,None],axis=2)<16;sure=same.mean(1)>.8
     cls=[];dst=[]
@@ -124,13 +132,20 @@ if os.environ.get('SAME'):
         near=(im[q[:,1],q[:,0]]>0)&(W[i]>0)&~BOX[i];d=np.linalg.norm((L[i]-ml[kind])*[.8,1,1],axis=1);bad|=near&(d>9);print('   turned down',round(100*bad.mean(),1),'%');W[i][bad]=0
 if FLAT is not None and os.environ.get('REST'):
     # whatever no drawing shows keeps the model's own detail, moved to the drawing's colours
-    fine=cv2.bilateralFilter(o,9,28,9)[m].astype(np.float32);base=np.array([np.median(fine[kind==k],0) for k in range(K)]);own_=FLAT*(((fine.mean(1,keepdims=True)+8)/(base[kind].mean(1,keepdims=True)+8))**float(os.environ.get('DETAIL','.8'))).clip(.4,1.6);C=np.concatenate([C,own_[None].astype(C.dtype)]);W=np.concatenate([W,np.full((1,len(X)),float(os.environ['REST']),W.dtype)])
+    fine=cv2.bilateralFilter(o,9,28,9)[m].astype(np.float32);base=np.array([np.median(fine[kind==k],0) for k in range(K)]);gain=float(os.environ.get('DETAIL','.8'));fl=lab(fine)*[.7,1.3,1.3];cb=lab(base.astype(np.float32))*[.7,1.3,1.3];lum=fine.mean(1,keepdims=True)+8;own_=np.zeros_like(fine);tw=np.full((len(fine),1),1e-9,np.float32)
+    for k in range(K): # shade smoothly from one tone of a material to the next, with no contour lines
+        kin=np.linalg.norm(mid-mid[k],axis=1)<38;w=(np.exp(-((fl-cb[k])**2).sum(1)/162.)*kin[kind]+(kind==k)*.02)[:,None].astype(np.float32);own_+=w*mid[k]*((lum/(base[k].mean()+8))**gain).clip(.4,1.6);tw+=w
+    own_/=tw
+    for b_ in [v for v in os.environ.get('WIPE','').split(';') if v]: # invented logos: x0,x1,y0,y1 on the back
+        q=[float(v) for v in b_.split(',')];z=(X[:,0]>q[0])&(X[:,0]<q[1])&(X[:,1]>q[2])&(X[:,1]<q[3])&(X[:,2]<0);own_[z]=np.median(own_[z],0) if z.any() else 0;C=np.concatenate([C,own_[None].astype(C.dtype)]);W=np.concatenate([W,np.full((1,len(X)),float(os.environ['REST']),W.dtype)])
 top=W.max(0);blend=(W/(top+1e-9))**10*(W>0);tot=blend.sum(0);T0=np.zeros((len(X),3),np.float32);T0=(C*blend[...,None]).sum(0)/np.maximum(tot,1e-9)[:,None];seen=top>.04
 for d in [x for x in os.environ.get('FILL','').split(',') if x]: # pictures of what is still blank, to be finished by an image model
     M=cam(np.radians(float(d)),0);q=V@M.T;_,vf,b=raster(np.stack([(q[:,0]*EX[0]+EX[1])*R,(EX[2]-q[:,1]*EX[0])*R],1),q[:,2],F,R,R);k=vf>=0;t=F[vf[k]];w=np.c_[b[k],1-b[k].sum(1)][...,None];p3=(V[t]*w).sum(1);n3=(N[t]*w).sum(1);n3/=np.linalg.norm(n3,axis=1,keepdims=True)+1e-9
     FT=globals().get('FT') or cKDTree(np.c_[X,Y*.02],leafsize=32);dd,ii=FT.query(np.c_[p3,n3*.02],workers=-1);good=(top[ii]>float(os.environ.get('SURE','.3')));o=np.full((R,R,3),255,np.uint8);z=n3@M.T;grey=(150+90*np.clip(z[:,2]*.6+z[:,1]*.4,0,1))[:,None].repeat(3,1);o[k]=np.where(good[:,None],T0[ii],grey).clip(0,255);Image.fromarray(o).save(f'{out}_fill{d}.png')
 print('seen by a drawing',round(100*seen.mean(),1),'%')
 if FLAT is not None:T0[~seen]=FLAT[~seen];seen[:]=True
+for b_ in [v for v in os.environ.get('TINT','').split(';') if v]: # a patch that must be one colour: x0,x1,y0,y1,z0,z1,r,g,b
+    q=[float(v) for v in b_.split(',')];z=np.all([(X[:,i]>q[2*i])&(X[:,i]<q[2*i+1]) for i in range(3)],0);l_=o[m][z].astype(np.float32).mean(1);T0[z]=np.array(q[6:9])*np.clip((l_/(np.median(l_)+1e-6)) if z.any() else 1,.88,1.08)[:,None];print('tinted',int(z.sum()))
 sq=np.flatnonzero(seen)[::3 if TS>1500 else 1];hq=np.flatnonzero(~seen);i=None if not len(hq) else cKDTree(np.c_[X[sq],Y[sq]*.03],leafsize=32).query(np.c_[X[hq],Y[hq]*.03],k=4,workers=-1)[1]
 if len(hq):T0[hq]=np.median(T0[sq][i],1)
 T=np.zeros((TS,TS,3),np.float32);T[m]=T0;_,lb=cv2.distanceTransformWithLabels((~m).astype(np.uint8),cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL);y,x=np.where(m);lut=np.zeros((lb.max()+1,2),int);lut[lb[y,x]]=np.stack([y,x],1);T=T[lut[lb][...,0],lut[lb][...,1]]

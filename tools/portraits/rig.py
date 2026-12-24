@@ -243,12 +243,18 @@ adj=[[] for _ in P]
 for e in me.edges:a,b=e.vertices;adj[a].append(b);adj[b].append(a)
 for _ in range(3):W=np.array([.5*W[i]+.5*W[adj[i]].mean(0) if adj[i] else W[i] for i in range(len(P))])
 W[HD]=0;W[HD,hd]=1
+if X.get('perch'): # someone's animal on the shoulder rides with the chest
+    from mathutils.kdtree import KDTree
+    zf=np.load(pre+'_fit.npz');pf=zf['part'];cf=zf['V'][zf['F']].mean(1)
+    def tree(q):
+        q=q[::max(1,len(q)//40000)];t=KDTree(len(q));[t.insert(Vector(v),i) for i,v in enumerate(q)];t.balance();return t
+    ta,tb_=tree(cf[pf>=2]),tree(cf[pf<2]);q=np.array([ta.find(Vector(p))[2]<tb_.find(Vector(p))[2] for p in P]);print('riding along',int(q.sum()));W[q]=0;W[q,names.index('chest')]=1
 top4=np.argsort(-W,1)[:,:4];w4=np.take_along_axis(W,top4,1);w4/=w4.sum(1,keepdims=True)
 # accessories: vertex-coloured, fixed to one bone
 bvh=BVHTree.FromObject(ob,bpy.context.evaluated_depsgraph_get()) if False else BVHTree.FromPolygons([b3(p) for p in P],[tuple(p.vertices) for p in me.polygons])
 def front(x,y):
     h=bvh.ray_cast(Vector((x,-1,y)),Vector((0,1,0)));return np.array([x,y,-h[0].y]),np.array([h[1].x,h[1].z,-h[1].y])
-EP,EC,EF=[],[],[]
+EP,EC,EF=[],[],[];EXB='chest'
 def add(v,f,col):
     o=sum(map(len,EP));EP.append(np.array(v));EC.append(np.tile(col,(len(v),1)));EF.extend([[i+o for i in t] for t in f])
 def tube(pts,r,col,n=6,flat=1):
@@ -287,6 +293,16 @@ if 'sunglasses' in X:
     hinge=pt(wd*.1,SZ*.045,0);tube([hinge,pt(wd*.35,SZ*.02,.001)],.0028,dark,5)
     rim,_=front(x0,cy);over=rim+np.array([0,.0075,.0035]);inside=rim+np.array([0,-.004,-.007]);tube([pt(wd*.35,SZ*.02,.001),pt(wd*.2,-SZ*.03,.001),over,inside,inside+np.array([0,-.03,-.004])],.0021,dark,5,1.5) # the arm tucked inside the collar
     tube([pt(wd*.6,SZ*.98,-.001),pt(wd*.2,SZ*.62,-.0035),pt(-wd*.1,SZ*.2,-.0035)],.0018,dark,5) # the other arm, folded behind
+if 'butterfly' in X: # sits on the highest fingertip of one hand: hand, size, angle it was drawn from
+    q=X['butterfly'];near_=np.linalg.norm(P-np.array(J['index'+q['hand']]),axis=1)<.06;tip=P[near_][P[near_][:,1].argmax()]+np.array([0,q.get('drop',-.004),0]);a_=np.radians(q.get('from',27));back=np.array([np.cos(a_),0,-np.sin(a_)]);toward=np.array([np.sin(a_),0,np.cos(a_)]);k_=q.get('size',.042)/190
+    o_=np.array([(-2,4),(-30,60),(-38,110),(-25,165),(0,186),(30,165),(50,130),(75,100),(68,86),(95,75),(104,30),(95,4),(50,-4)],float);c_=np.array([32,70.]);i_=c_+(o_-c_)*.88;i_[0]=o_[0];i_[-1]=o_[-1];n_=len(o_);pink=np.array([.93,.42,.56]);dk=np.array([.12,.05,.09])
+    for sgn in(1,-1):
+        lean=np.radians(24)*sgn;w3=lambda v,e:tip+back*(v[0]*k_)+(np.array([0,1.,0])*np.cos(lean)+toward*np.sin(lean))*(v[1]*k_)+(toward*np.cos(lean)-np.array([0,1.,0])*np.sin(lean))*e
+        for e in(.0004,-.0004):
+            f=[[i,(i+1)%n_,n_] for i in range(n_)];add([w3(v,e) for v in i_]+[w3(c_,e)],f if e<0 else [t[::-1] for t in f],pink)
+            f=[];[f.extend([[i,(i+1)%n_,i+n_],[(i+1)%n_,(i+1)%n_+n_,i+n_]]) for i in range(n_)];add([w3(v,e) for v in o_]+[w3(v,e) for v in i_],f if e<0 else [t[::-1] for t in f],dk)
+    at_=lambda x,y,z=0:tip+back*(x*k_)+np.array([0,y*k_,0])+toward*z*k_
+    tube([at_(60,2),at_(0,8),at_(-28,16)],.0016,dk,5);[tube([at_(-26,18),at_(-52,34,6*z),at_(-78,46,14*z)],.0005,dk,4) for z in(-1,1)];EXB='hand'+q['hand']
 # split corners at texture seams, then pack
 me.calc_loop_triangles();uvd=np.empty(len(me.loops)*2,np.float32);me.uv_layers[0].data.foreach_get('uv',uvd);uvd=uvd.reshape(-1,2)%1
 VN=np.array([[v.normal.x,v.normal.z,-v.normal.y] for v in me.vertices]);key={};vi=[];vu=[];idx=[]
@@ -300,7 +316,7 @@ lo=P.min(0);span=float((P.max(0)-lo).max());bio=io.BytesIO();img.resize((TS,TS),
 A=[('p',np.round((P[vi]-lo)/span*65535).astype('<u2')),('n',np.round(VN[vi]*127).astype('i1')),('u',np.array(vu).astype('<u2')),('b',top4[vi].astype('u1')),('w',np.round(w4[vi]*255).astype('u1')),('i',np.array(idx).astype('<u2'))]
 if EF:
     e=np.concatenate(EP);A+=[('ep',np.round((e-lo)/span*65535).clip(0,65535).astype('<u2')),('ec',np.round(np.concatenate(EC)*255).astype('u1')),('ei',np.array(EF).ravel().astype('<u2'))]
-A.append(('t',np.frombuffer(bio.getvalue(),'u1')));off=0;H={'lo':lo.round(5).tolist(),'span':round(span,5),'bones':[[n,names.index(p) if p else -1,*np.round(a,4).tolist(),*np.round(b,4).tolist()] for n,p,a,b in B],'extraBone':names.index('chest'),'view':round(-float(z['p'][0]),4),'hello':X['wave'] if len(X.get('wave',''))>1 or loose.get(X.get('wave')) else 'nod','parts':{}}
+A.append(('t',np.frombuffer(bio.getvalue(),'u1')));off=0;H={'lo':lo.round(5).tolist(),'span':round(span,5),'bones':[[n,names.index(p) if p else -1,*np.round(a,4).tolist(),*np.round(b,4).tolist()] for n,p,a,b in B],'extraBone':names.index(EXB),'view':round(-float(z['p'][0]),4),'hello':X['wave'] if len(X.get('wave',''))>1 or loose.get(X.get('wave')) else 'nod','parts':{}}
 blob=b''
 for n,a in A:
     while len(blob)%4:blob+=b'\0'
