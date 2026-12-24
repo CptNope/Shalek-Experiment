@@ -2315,16 +2315,16 @@ const sheet=new T.WebGLRenderTarget(1,1,{
   samples:software?0:Math.min(4,gfx.capabilities.maxSamples)
 })
 const press=new T.ShaderMaterial({
- uniforms:{pageColor:{value:sheet.texture},zbuf:{value:depth},pixel:{value:new T.Vector2},unit:{value:.03},night:uniforms.dark,soften:{value:0}},
+ uniforms:{pageColor:{value:sheet.texture},zbuf:{value:depth},pixel:{value:new T.Vector2},unit:{value:.03},night:uniforms.dark,soften:{value:0},depthSpan:{value:1},bleed:{value:.269}},
  depthTest:false,depthWrite:false,
  vertexShader:`varying vec2 uvPage;
  void main(){uvPage=uv;gl_Position=vec4(position.xy,0.,1.);}`,
  fragmentShader:`varying vec2 uvPage;
  uniform sampler2D pageColor,zbuf;
  uniform vec2 pixel;
- uniform float unit,night,soften;
+ uniform float unit,night,soften,depthSpan,bleed;
  float bright(vec3 c){return dot(c,vec3(.3,.59,.11));}
- float fdepth(vec2 at){return texture2D(zbuf,at).x*199.9;}
+ float fdepth(vec2 at){return texture2D(zbuf,at).x*depthSpan;}
  float paperNoise(vec2 p){vec3 h=fract(p.xyx*vec3(.1031,.11369,.13787));h+=dot(h,h.yzx+19.19);return fract((h.x+h.y)*h.z);}
  void main(){
    vec2 p=uvPage;
@@ -2342,7 +2342,7 @@ const press=new T.ShaderMaterial({
    }
    vec2 nib=pixel*vec2(.62,.31);
    vec4 soak=texture2D(pageColor,p+nib)+texture2D(pageColor,p-nib);
-   vec3 pigment=sRGBTransferOETF(mix(center,soak*.5,.269)).rgb;
+   vec3 pigment=sRGBTransferOETF(mix(center,soak*.5,bleed)).rgb;
    float d=fdepth(p),stain=0.,stroke=0.,rim=0.;
    float fiber=paperNoise(floor(gl_FragCoord.xy));
    float coarse=paperNoise(floor(gl_FragCoord.xy*vec2(.42,.76)));
@@ -2363,6 +2363,10 @@ const press=new T.ShaderMaterial({
 })
 page.add(new T.Mesh(new T.PlaneGeometry(2,2),press))
 function renderPlate(viewWidth,world=scene,camera=cam){
+ // Both cameras are orthographic. Convert adjacent depth differences to
+ // world units before outlining details like glasses in the smaller studio.
+ press.uniforms.depthSpan.value=camera.far-camera.near
+ press.uniforms.bleed.value=camera===cam?.269:.05
  press.uniforms.soften.value=sheet.samples?0:1 // modes without hardware smoothing get it here
  const w=canvas.width,h=canvas.height
  if(sheet.width!==w||sheet.height!==h)sheet.setSize(w,h)

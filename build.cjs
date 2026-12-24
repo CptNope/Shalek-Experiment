@@ -1,4 +1,5 @@
 const fs = require('node:fs')
+const { createHash } = require('node:crypto')
 const path = require('node:path')
 const esbuild = require('esbuild')
 
@@ -21,8 +22,9 @@ const standalone = process.argv[process.argv.indexOf('--standalone') + 1 || Infi
 const picture = name => standalone ? 'data:image/webp;base64,' + asset(name) : 'src/' + name
 const paints = [0, 1, 2, 3, 4].map(i => JSON.stringify('data:image/webp;base64,' + asset('paint-' + i + '.webp'))).join()
 // Portrait figures are named after the person's number and load on demand.
+const revision = file => createHash('sha256').update(read(file, null)).digest('hex').slice(0, 12)
 const figures = JSON.stringify(Object.fromEntries(fs.readdirSync(path.join(__dirname, 'src/people')).filter(f => f.endsWith('.bin')).map(f =>
-  [parseInt(f), standalone ? 'data:application/octet-stream;base64,' + asset('people/' + f) : 'src/people/' + f])))
+  [parseInt(f), standalone ? 'data:application/octet-stream;base64,' + asset('people/' + f) : 'src/people/' + f + '?v=' + revision('src/people/' + f)])))
 const script = bundle.replace('PAINTS', () => paints).replace('FIGURES', () => figures).replace('GROUNDSHADE', () => JSON.stringify('data:image/webp;base64,' + asset('shade-ground.webp'))).replace(/<\/script/gi, '<\\/script')
 const html = read('src/viewer.html.in')
   .replace('FONT', font('manrope'))
