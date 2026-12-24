@@ -18,7 +18,7 @@ Movement is not stored in the files. `src/portrait-body.mjs` moves every skeleto
 
 ## Settings for each person
 
-`parts/people.json` holds the settings of the current figures, by drawing number. `parts/geo.json` says how each piece was cut from its drawing, and `parts/pose.json` holds the face and body points found in the drawings. From `people/<number>.json`, only `wave`, `headshare` and Alex's `free` still count. The rest belongs to the first set.
+`parts/people.json` holds the settings of the current figures, by drawing number. `parts/geo.json` says how each piece was cut from its drawing, and `parts/pose.json` holds the face and body points found in the drawings. From `people/<number>.json`, only `wave` and `headshare` still count. The rest belongs to the first set.
 
 The options of `people/<number>.json`, which also work under `rig` in `parts/people.json`:
 
@@ -82,4 +82,4 @@ The bake fits the original drawing to each head, tests which surfaces are visibl
 - Backs are a best guess, because nobody drew them.
 - Jeff's racket has a solid face, and Tammy's leash ends in the air.
 - Some neck edges are slightly ragged up close.
-- Jim and Sonny nod instead of waving, because their hands rest on their shorts.
+- Alex, Jim and Sonny nod instead of waving, because their hands rest on their shorts.

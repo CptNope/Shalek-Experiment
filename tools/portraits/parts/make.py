@@ -42,7 +42,7 @@ if 'join' in ST and c.get('dabs'):run(T+'dab.py',f'm/{a}',json.dumps(c['dabs']))
 if 'join' in ST and c.get('tuck'):run(T+'tuck.py',f'm/{a}',*c['tuck'])
 if 'joints' in ST:run(T+'joints.py',f'm/{a}_fit.npz',f'm/{a}_tex.png',f'm/{a}_joints.json',f'm/{a}_j.jpg')
 if 'rig' in ST:
-    old=json.load(open(f'../shalek/tools/portraits/people/{n}.json'));X={k:old[k] for k in(('wave','free','headshare') if n==11 else ('wave','headshare')) if k in old};X.update(rays=1);X.update(c.get('rig',{}));json.dump(X,open(f'm/{a}_extra.json','w'))
+    old=json.load(open(f'../shalek/tools/portraits/people/{n}.json'));X={k:old[k] for k in('wave','headshare') if k in old and n!=11};X.update(rays=1);X.update(c.get('rig',{}));json.dump(X,open(f'm/{a}_extra.json','w'))
     if X.get('touch'):run(T+'touch.py',f'm/{a}')
     if 'joints' in c:J=json.load(open(f'm/{a}_joints.json'));J.update(c['joints']);json.dump(J,open(f'm/{a}_joints.json','w'))
     import fcntl;lk=open('/tmp/rig.lock','w');fcntl.flock(lk,fcntl.LOCK_EX)
