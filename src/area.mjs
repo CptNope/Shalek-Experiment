@@ -25,7 +25,7 @@ async function picture(bytes){
  return map
 }
 export async function makeArea(buffer){
- const {head,models,pictures}=open(buffer),maps=await Promise.all(pictures.map(picture)),at=grounded(head)
+ const lit=[],{head,models,pictures}=open(buffer),maps=await Promise.all(pictures.map(picture)),at=grounded(head)
  const plain=[],dusk=new T.Color,deepSea=new T.Color('#08285a'),world=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,80),moving=[],own=[...maps],clock={value:0}
  const keep=x=>{own.push(x);return x}
  world.background=new T.Color(head.sea||'#8fc4dd');const sea=world.background.clone()
@@ -40,11 +40,27 @@ export async function makeArea(buffer){
  // The cut edge of the ground, in the colours of soil.
  const skirt=new T.Mesh(keep(new T.BoxGeometry(wide,head.thick,deep)),keep(new T.MeshLambertMaterial({color:head.soil})));skirt.position.y=-head.thick/2-.004;world.add(skirt)
  const paint=keep(new T.MeshLambertMaterial({map:maps[1]})),spot=V(0,0,0)
+ // Glass: clear face on, whiter where it curves away. Drawn after everything it covers.
+ const glass=([face,rim])=>{
+  const g=keep(new T.MeshLambertMaterial({map:maps[1],transparent:true,depthWrite:false,side:T.DoubleSide}))
+  g.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <opaque_fragment>',`diffuseColor.a*=mix(${face.toFixed(3)},${rim.toFixed(3)},pow(1.-abs(normal.z),2.2));\n#include <opaque_fragment>`)}
+  g.customProgramCacheKey=()=>'glass'+face+rim;return g
+ }
+ // Holograms shine by themselves, so night barely dims them.
+ const holo=opacity=>{const m=keep(new T.MeshBasicMaterial({map:maps[1],transparent:true,opacity,side:T.DoubleSide}));lit.push(m);return m}
+ // Every cell in a pile bobs to its own beat, all in one draw.
+ const alive=()=>{
+  const m=keep(new T.MeshLambertMaterial({map:maps[1]}))
+  m.onBeforeCompile=s=>{s.uniforms.clock=clock;s.vertexShader='attribute float beat;uniform float clock;\n'+s.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\nfloat own=beat*44.;transformed+=step(.002,beat)*.022*vec3(.7*sin(clock*.62+own*1.7),.5+.5*sin(clock*1.05+own),.7*cos(clock*.54+own));')}
+  m.customProgramCacheKey=()=>'alive';return m
+ }
  head.models.forEach((m,j)=>{
   const part=models[j],geo=keep(new T.BufferGeometry()),p=new Float32Array(part.p.length)
   for(let i=0;i<p.length;i++)p[i]=m.lo[i%3]+part.p[i]/65535*m.span
   geo.setAttribute('position',new T.BufferAttribute(p,3));geo.setAttribute('normal',new T.BufferAttribute(part.n,3,true));geo.setAttribute('uv',new T.BufferAttribute(part.u,2,true));geo.setIndex(new T.BufferAttribute(part.i,1))
-  const mesh=new T.Mesh(geo,m.map?flat({map:maps[m.map]}):paint);world.add(mesh)
+  const mesh=new T.Mesh(geo,m.map?flat({map:maps[m.map]}):m.glass?glass(m.glass):m.glow?holo(m.glow):m.alive?alive():paint);world.add(mesh)
+  if(m.alive)geo.setAttribute('beat',new T.BufferAttribute(part.c,1,true))
+  if(m.glass||m.glow)mesh.renderOrder=m.glass?3:2
   if(m.float){ // planes and ducks ride the water
    const {at:[x,,z],beat,sway,rise}=m.float;mesh.position.set(x,0,z)
    moving.push((dt,t)=>{mesh.position.y=sin(t*1.15+beat)*rise;mesh.rotation.set(sin(t*.83+beat*1.7)*sway,sin(t*.31+beat)*sway*1.4,cos(t*.97+beat)*sway)})
@@ -113,7 +129,7 @@ export async function makeArea(buffer){
    const aim=V(view.x+sx*cy-sy*sy_*0,0,view.z-sx*sy_)
    aim.add(V(-sy_*sp,cp,-cy*sp).multiplyScalar(sy))
    camera.position.set(aim.x+sy_*cp*30,aim.y+sp*30,aim.z+cy*cp*30);camera.lookAt(aim);camera.updateProjectionMatrix();camera.updateMatrixWorld()
-   dusk.setRGB(1-night*.68,1-night*.58,1-night*.26);for(const m of plain)m.color.copy(m.userData.own).multiply(dusk)
+   dusk.setRGB(1-night*.68,1-night*.58,1-night*.26);for(const m of plain)m.color.copy(m.userData.own).multiply(dusk);for(const m of lit)m.color.setScalar(1-night*.12)
    world.background.copy(sea).lerp(deepSea,night);sky.color.copy(dusk);lamp.intensity=.75*(1-night*.75)
    return 2*w
   },

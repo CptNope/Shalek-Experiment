@@ -8,6 +8,9 @@ Each scene is one file, `src/areas/<number>.bin`, fetched only when someone open
 | Lab Headquarters | `0.bin` | 65,336 | about 20 | 1.3 MB |
 | Communal Space | `1.bin` | 40,948 | 16 | 0.9 MB |
 | Collaboration Hub | `2.bin` | 19,745 | 17 | 0.5 MB |
+| Autoimmune & Inflammatory Disease Base | `3.bin` | 40,142 | 28 | 0.9 MB |
+| Cancer Base | `4.bin` | 41,270 | 15 | 0.9 MB |
+| Infectious Disease Base | `5.bin` | 43,101 | 16 | 1.0 MB |
 
 ## How a scene is made
 
@@ -38,4 +41,14 @@ Step 7 reads `raster` from `tools/portraits/core/u.py`. Folder names at the top 
 - The spiky orange cell is a ball with knobs added by the page.
 - Only the blue parts of the ground sway.
 
-No image or 3D generator was used for any of the three places.
+## The three disease areas
+
+`inflam.py`, `cancer.py` and `infect.py` hold their measurements. Build them with `area.py inflam 3`, `area.py cancer 4` and `area.py infect 5`.
+
+- `puffs.py` makes soft shapes painted with the drawing: `ball`, `cushion` (an outline blown up, facing the viewpoint) and `lay` (something on the ground that swells up, where every point keeps its own pixel).
+- With `AUTO`, everything built takes part in deciding which pixels show what, so nothing has to be masked by hand.
+- Cells in piles carry a beat of their own. The page's shader bobs them all in one draw call.
+- Glass is clear face on and whiter where it curves away. Holograms keep shining at night.
+- Buildings with rooms inside are painted from the outside, except the glass hall, the protein house and the cell tank, which are open.
+
+No image or 3D generator was used for any of the six places.

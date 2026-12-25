@@ -125,3 +125,46 @@ def pine(k,foot,h,r,greens,snow,seed=0,n=9):
             j=(i+1)%n;k.face([tip,rim[i],rim[j]],greens[(i+t)%len(greens)],c);k.face([c+U*h*.05,rim[i],rim[j]],greens[-1],tip)
             if i%2 and g.random()<.82:s=r*(.15+.09*g.random());k.round(rim[i]*.93+tip*.07+U*s*.25,np.eye(3),(s*1.15,s*.72,s),snow,6,4)
     k.round(foot+U*h*.96,np.eye(3),(r*.17,r*.2,r*.17),snow,6,4)
+def sheet(k,G,col,wrap=False,inside=None):
+    """smooth surface through a grid of points; col is one colour or a function of (row, column)"""
+    G=np.asarray(G,float);m,n=G.shape[:2];du=(np.roll(G,-1,1)-np.roll(G,1,1)) if wrap else np.gradient(G,axis=1);dv=np.gradient(G,axis=0);N=np.cross(du,dv);l=np.linalg.norm(N,axis=2,keepdims=True);N=N/np.maximum(l,1e-9);c=G.mean((0,1)) if inside is None else np.asarray(inside,float)
+    if ((G-c)*N).sum()<0:N=-N
+    bad=l[...,0]<1e-6;N[bad]=[0,1,0]
+    for i in range(m-1):
+        for j in range(n if wrap else n-1):
+            q=(j+1)%n;ix=((i,j),(i,q),(i+1,q),(i+1,j))
+            for t in((0,1,2),(0,2,3)):
+                p=np.array([G[ix[a]] for a in t]);nn=np.array([N[ix[a]] for a in t]);f=np.cross(p[1]-p[0],p[2]-p[0])
+                if np.linalg.norm(f)<1e-7:continue
+                if f@nn.mean(0)<0:p,nn=p[::-1],nn[::-1]
+                k.tri(p,nn,col(i,j) if callable(col) else col)
+class Dome:
+    """a rounded cover over an outline: at(a,t) with a round the rim (0..1) and t from the rim (0) to the top (1)"""
+    def __init__(s,rim,high,square=1.):s.r=np.asarray(rim,float);s.c=s.r.mean(0);s.h=high;s.q=square
+    def at(s,a,t,grow=1.):
+        n=len(s.r);x=(a%1)*n;i=int(x);p=s.r[i%n]*(1-x+i)+s.r[(i+1)%n]*(x-i);w=np.cos(t*np.pi/2)**(1/s.q);y=np.sin(t*np.pi/2)**(1/s.q);return s.c+(p-s.c)*w*grow+U*s.h*y*grow
+    def patch(s,a0,a1,t0,t1,n=10,m=4,grow=1.006):return [[s.at(a0+(a1-a0)*j/n,t0+(t1-t0)*i/m,grow) for j in range(n+1)] for i in range(m+1)]
+    def all(s,n=40,m=10):return [[s.at(j/n,i/m*.999) for j in range(n)] for i in range(m+1)]
+def oval(k,u,v,r,e,n=32):
+    """points of a level circle; u,v is its middle as drawn at height e"""
+    a=np.arange(n)*2*np.pi/n;return k.at(u,v,e)+np.stack([np.cos(a),0*a,np.sin(a)],1)*r
+def hoop(k,ring,w,col):
+    r=np.asarray(ring)
+    for a,b in zip(r,np.roll(r,-1,0)):bar(k,a,b,w,w,col)
+def sprout(k,c,r,n,long,wide,col,tip=None,seed=0,knob=0):
+    """short stalks all round a ball, evenly spread"""
+    g=np.random.default_rng(seed);c=np.asarray(c,float)
+    for i in range(n):
+        y=1-(i+.5)*2/n;a=i*2.399963+seed;s=np.sqrt(1-y*y);d=np.array([np.cos(a)*s,y,np.sin(a)*s]);x=np.cross(d,[.3,.9,.2]);x/=np.linalg.norm(x);z=np.cross(d,x);L=long*(.8+.4*g.random());q=np.arange(5)*2*np.pi/5;f=lambda h,w:c+d*h+(x*np.cos(q)[:,None]+z*np.sin(q)[:,None])*w
+        A,B=f(r*.94,wide*.7),f(r+L,wide*.5);m=c+d*(r+L/2)
+        for j in range(5):h=(j+1)%5;k.face([A[j],A[h],B[h],B[j]],col,m)
+        if knob:k.round(c+d*(r+L),(x,d,z),(wide*knob,wide*knob*.6,wide*knob),tip or col,6,3)
+        else:k.face(B,tip or col,m)
+def gem(k,c,s,col,seed=0):
+    g=np.random.default_rng(seed);R=np.linalg.qr(g.normal(size=(3,3)))[0];P=np.array([[1,1,1],[1,-1,-1],[-1,1,-1],[-1,-1,1]])*s*.6@R+np.asarray(c)
+    for i in range(4):q=np.delete(P,i,0);k.face(q,tuple(int(v*(1-.05*i)) for v in col),P[i])
+def worm(k,pts,r,col,n=7):
+    """a rounded tube along points"""
+    p=np.asarray(pts,float);t=np.linspace(0,1,len(p));s=np.linspace(0,1,9);p=np.stack([np.interp(s,t,p[:,i]) for i in range(3)],1);p[1:-1]=(p[:-2]+2*p[1:-1]+p[2:])/4;d=np.gradient(p,axis=0);d/=np.linalg.norm(d,axis=1,keepdims=True);x=np.cross(d,[.31,.2,.93]);x/=np.linalg.norm(x,axis=1,keepdims=True);z=np.cross(d,x);w=np.array([.72,.94,1,1,1,1,1,.94,.72])*r;a=np.arange(n)*2*np.pi/n
+    sheet(k,[[p[i]+(x[i]*np.cos(b)+z[i]*np.sin(b))*w[i] for b in a] for i in range(9)],col,True);
+    for i,g in((0,-1),(8,1)):k.round(p[i],(x[i],d[i],z[i]),(w[i],w[i]*.8,w[i]),col,n,3)
