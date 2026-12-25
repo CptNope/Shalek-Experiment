@@ -34,6 +34,18 @@ The options of `people/<number>.json`, which also work under `rig` in `parts/peo
 | `still` | Boxes that never move, for a pet joined to a leg |
 | `sunglasses` | Hangs a pair on the collar (Alex) |
 
+## The core body
+
+Alex, Jim and Sonny use `core/corebody.py <number>` instead of steps 5 to 7. `core/people.py` holds each person's settings.
+
+- `core.py` and `pose.py` load the CC0 body and rig from [MPFB2](https://github.com/makehumancommunity/mpfb2) and stretch and bend them to the joints found in step 6.
+- The clothes are hollow TRELLIS.2 models made from pictures of the empty shirt and shorts. `dress.py` fits them in a plain A-pose, ties them to the body's bones and carries them into the drawing's pose.
+- Skin under cloth is removed, except inside collars and sleeves, where a turn or a wave would show the gap.
+- Every piece is shrunk and painted on its own, so colours cannot cross. The drawing only paints a piece where it shows that piece, in that piece's colour.
+- The head, hair and shoes come from the person's earlier model. Below the jaw, the core neck takes over.
+
+Karla also has a core version, on the `core-body` branch, but her current figure is closer to the drawing.
+
 ## The first set, made from whole drawings
 
 These scripts made the figures up to commit `03d249c`.
@@ -82,4 +94,4 @@ The bake fits the original drawing to each head, tests which surfaces are visibl
 - Backs are a best guess, because nobody drew them.
 - Jeff's racket has a solid face, and Tammy's leash ends in the air.
 - Some neck edges are slightly ragged up close.
-- Alex, Jim and Sonny nod instead of waving, because their hands rest on their shorts.
+- On the core body, Jim's and Sonny's hip hands sit slightly too far forward, and Alex's sunglasses stand out a little from the side.

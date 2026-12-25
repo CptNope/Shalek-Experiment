@@ -1,0 +1,8 @@
+"""people.py : what the builder has to be told about each person"""
+T='/home/claude/team/';G='/mnt/user-data/uploads/output/shalek/parts/'
+def std(n,**k):
+    a=f't{n:02d}';return {**dict(n=n,fit=T+f'm/{a}_fit.npz',tex=T+f'm/{a}_tex.png',joints=T+f'm/{a}_joints.json',mesh=T+f'm/{a}b_mesh.npz',draw=T+f'b/d_{a}b.png',top=G+f'{a}cs_m7_00001_.glb',low=G+f'{a}cp_m7_00001_.glb',sex='male',hello='R',arm=62,palm={'L':[-.7,-.1,-.5],'R':[.45,0,-.9]},curl={'L':10,'R':8}),**k}
+P={11:std(11,skin=(254,204,175),shirt=(215,215,218),shorts=(82,87,98),sock=(245,236,232),shirt_y=(.337,.022),shorts_y=(.075,-.158),fix={'wristL':[.108,.050,.030],'indexL':[.090,.016,.058],'pinkyL':[.100,.006,.042]},glasses=1,beard=1,pocket=1,dark=.145,shirt_x=1.08),
+2:std(2,skin=(239,195,177),shirt=(62,62,62),shorts=(88,101,118),sock=(232,232,232),beard=1,shoe=(54,54,55),sole=.021,limbs=dict(arm=1.22,fore=1.24,leg=1.14,neck=1.22),shirt_y=(.302,.014),shorts_y=(.068,-.171)),
+26:std(26,skin=(254,186,142),shirt=(53,55,78),shorts=(82,87,97),sock=(240,232,228),chincut=.004,neckcut=.012,limbs=dict(arm=1.18,fore=1.18,leg=1.12,neck=1.2),shirt_y=(.307,.008),shorts_y=(.062,-.164)),
+20:std(20,fit=T+'p/nj_fit.npz',tex=T+'p/nj_tex.png',joints=T+'p/nj_joints.json',mesh=T+'p/nb_mesh.npz',draw=T+'p/kb_draw.png',top=G+'k20cs_m7_00001_.glb',low=G+'k20cp_m7_00001_.glb',sex='female',hello='nod',skin=(240,178,143),shirt=(33,35,37),shorts=(183,17,36),sock=(243,236,238),shirt_y=(.300,.044),shorts_y=(.075,-.094),tank=1,extras=1,hip=.004,shirt_x=.94,shorts_x=.96,limbs=dict(arm=.92,fore=.95,leg=.95,neck=1.02,hand=1.0),head_n=11500,fix={'wristL':[.117,.083,-.014],'indexL':[.092,.081,.034],'pinkyL':[.098,.066,.032]},curl={'L':8,'R':52})}
