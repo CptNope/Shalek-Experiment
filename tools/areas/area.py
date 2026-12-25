@@ -82,7 +82,7 @@ u8=lambda a:a.clip(0,255).astype(np.uint8);GW=opt('WIDE',2048);g=cv2.resize(u8(g
 patch=[];key={}
 def add(k,rgb,x,y,s=1.):key[k]=len(patch);patch.append((rgb,x,y,s))
 artP=cv2.copyMakeBorder(art,PAD,PAD,PAD,PAD,cv2.BORDER_REFLECT);wipe=((leaf>0)|(cover>0)).astype(np.uint8);wipe[issign]=0
-if opt('mend'):q,d=G.mend(art,cv2.dilate(wipe,np.ones((9,9))));artP[PAD:-PAD,PAD:-PAD]=q;wipe[d>0]=0
+if opt('mend'):q,d=G.mend(art,cv2.dilate(wipe,np.ones((9,9))));q[issign]=art[issign];artP[PAD:-PAD,PAD:-PAD]=q;wipe[(d>0)&~issign]=0;m=np.zeros((H,W),np.uint8);[cv2.fillPoly(m,[np.array(z,np.int32)],1) for z in opt('SIDES',[])];wipe|=(m&cv2.dilate((lab[...,0]>62).astype(np.uint8),np.ones((5,5))))
 wipeP=cv2.copyMakeBorder(wipe,PAD,PAD,PAD,PAD,cv2.BORDER_REFLECT)
 def crop(a,x0,y0,x1,y1):return a[y0+PAD:y1+PAD,x0+PAD:x1+PAD]
 def paint(pts,ids,wide=26,trim=3):

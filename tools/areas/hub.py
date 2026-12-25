@@ -85,3 +85,4 @@ def mend(art,hole):
             good=np.where(~h)[0];n=np.abs(np.where(h)[0][:,None]-good[None]).argmin(1);out[y[h],x[h]]=art[y[good[n]],x[good[n]]]
     for a,b in(((1198,752),(1605,985)),((1470,1070),(1748,907))):cv2.line(out,a,b,(88,70,66),5,cv2.LINE_AA)   # the two long joints
     return out,deck
+SIDES=[[(1051,1317),(1236,1417),(2511,687),(2514,742),(1236,1474),(1048,1372)],[(1046,840),(1460,1079),(1462,1134),(1044,908)]]
