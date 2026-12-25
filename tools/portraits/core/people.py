@@ -11,3 +11,7 @@ P={11:std(11,skin=(254,204,175),shirt=(215,215,218),shorts=(82,87,98),sock=(245,
 13:std(13,long=1,keep_low=.012,sock_up=-.010,hello='nod',pocket=1,skin=(222,158,132),shirt=(50,60,110),shorts=(32,34,36),sock=(32,34,36),shirt_y=(.308,.003),shorts_y=(.058,-0.455),limbs=dict(arm=1.18,fore=1.18,neck=1.2)),
 24:std(24,long=1,keep_low=.012,hello='nod',pocket=1,beard=1,skin=(254,222,206),shirt=(46,49,68),shorts=(180,190,196),sock=(180,190,196),shirt_y=(.333,.008),shorts_y=(.062,-0.452),limbs=dict(arm=1.18,fore=1.18,neck=1.2)),
 31:std(31,tidy=-.06,long=1,keep_low=.012,tan=.10,mark=(445,219,537,299),skin=(254,196,150),shirt=(240,242,244),shorts=(128,162,190),sock=(128,162,190),shirt_y=(.312,.028),shorts_y=(.082,-0.452),limbs=dict(arm=1.14,fore=1.14,neck=1.14))}
+# people who keep their drawn clothes and only get a clean neck : neckfit.py
+F_=dict(sex='female',neck=1.02,head_n=8800,body_n=8200)
+PET=dict(body_n=14500,q=84)
+NECK={0:{},1:{},3:dict(nudge=.011),5:{},7:{},9:F_,14:{**F_,'keep_colour':1,'hue':7,'dark':16},15:{},16:F_,19:F_,23:{**F_,**PET},25:{**F_,**PET},27:F_,28:F_,30:dict(nudge=.008),34:dict(beard=1,nudge=.014),4:dict(beard=1),6:{**PET,'nudge':.013},8:{**F_,**PET,'keep_colour':1,'hue':7,'dark':16},17:PET,18:{**F_,'skin':(136,80,47)},21:{**F_,**PET},22:{**F_,**PET},32:F_,33:{**F_,**PET,'keep_colour':1,'hue':7,'dark':16}}

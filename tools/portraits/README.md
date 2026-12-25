@@ -45,6 +45,14 @@ Alex, Jim, Sonny and five people in long trousers (Sergio 10, Adam 12, Trent 13,
 - The head, hair and shoes come from the person's earlier model. Below the jaw, the core neck takes over.
 - People in long trousers stand still, so they keep the drawn trousers of their earlier model too (`keep_low`). The lower shirt is shaped to that waist, holes left by the old hands are closed, and fingers inside a pocket are left out.
 
+### Only a new neck
+
+`core/neckfit.py <number>` is for people whose clothes, hair and hands already look right. It removes the torn skin between jaw and collar and fits the core body's neck, sized to the person's own. `NECK` in `core/people.py` holds the settings for the 25 people done this way.
+
+- It reads bone weights from `src/people/<number>.bin` as it was before the new neck (commit `12d8bf0`), and stops if the file already has one.
+- `keep_colour` is for hair or a jacket close to skin colour. `nudge` moves the nape forward, inside the collar.
+- Jasmin (29), Karla (20) and the three sports versions keep their earlier necks.
+
 Karla also has a core version, on the `core-body` branch, but her current figure is closer to the drawing.
 
 ## The first set, made from whole drawings
