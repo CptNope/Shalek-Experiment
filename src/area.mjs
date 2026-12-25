@@ -26,28 +26,29 @@ async function picture(bytes){
 }
 export async function makeArea(buffer){
  const {head,models,pictures}=open(buffer),maps=await Promise.all(pictures.map(picture)),at=grounded(head)
- const plain=[],dusk=new T.Color,deepSea=new T.Color('#08285a'),world=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,80),moving=[],own=[...maps]
+ const plain=[],dusk=new T.Color,deepSea=new T.Color('#08285a'),world=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,80),moving=[],own=[...maps],clock={value:0}
  const keep=x=>{own.push(x);return x}
  world.background=new T.Color(head.sea||'#8fc4dd');const sea=world.background.clone()
  const wide=head.size[0]*head.unit,deep=head.size[1]*head.unit/sin(head.el)
  const sky=new T.HemisphereLight(0xffffff,0xe9e2ee,2.86),lamp=new T.DirectionalLight(0xfff3dd,.75)
  lamp.position.set(-6,9,5);world.add(sky,lamp)
  const flat=o=>{const m=keep(new T.MeshBasicMaterial(o));m.userData.own=m.color.clone();plain.push(m);return m},ground=flat({map:maps[0]})
+ if(head.water)ground.onBeforeCompile=s=>{ // the drawn water sways a little; everything on it is separate
+  s.uniforms.clock=clock;s.fragmentShader='uniform float clock;\n'+s.fragmentShader.replace('#include <map_fragment>','vec2 sway=vMapUv+.0011*vec2(sin(vMapUv.y*95.+clock*1.1)+.6*sin(vMapUv.x*60.-clock*.8),sin(vMapUv.x*80.+clock*.9));diffuseColor*=texture2D(map,sway);')
+ }
  const land=new T.Mesh(keep(new T.PlaneGeometry(wide,deep)),ground);land.rotation.x=-PI/2;world.add(land)
  // The cut edge of the ground, in the colours of soil.
  const skirt=new T.Mesh(keep(new T.BoxGeometry(wide,head.thick,deep)),keep(new T.MeshLambertMaterial({color:head.soil})));skirt.position.y=-head.thick/2-.004;world.add(skirt)
- const paint=keep(new T.MeshLambertMaterial({map:maps[1]})),spot=V(0,0,0),pose=new T.Object3D,ink=new T.Color
+ const paint=keep(new T.MeshLambertMaterial({map:maps[1]})),spot=V(0,0,0)
  head.models.forEach((m,j)=>{
   const part=models[j],geo=keep(new T.BufferGeometry()),p=new Float32Array(part.p.length)
   for(let i=0;i<p.length;i++)p[i]=m.lo[i%3]+part.p[i]/65535*m.span
   geo.setAttribute('position',new T.BufferAttribute(p,3));geo.setAttribute('normal',new T.BufferAttribute(part.n,3,true));geo.setAttribute('uv',new T.BufferAttribute(part.u,2,true));geo.setIndex(new T.BufferAttribute(part.i,1))
-  if(!m.copies){world.add(new T.Mesh(geo,paint));return}
-  const mesh=keep(new T.InstancedMesh(geo,paint,m.copies.length))
-  m.copies.forEach(([u,v,w,h,turn,tint],i)=>{
-   const [x,z]=at(u,v);pose.position.set(x,0,z);pose.scale.set(w,h,w);pose.rotation.set(0,turn,0);pose.updateMatrix()
-   mesh.setMatrixAt(i,pose.matrix);mesh.setColorAt(i,ink.set(tint||'#fff'))
-  })
-  mesh.frustumCulled=false;world.add(mesh)
+  const mesh=new T.Mesh(geo,m.map?flat({map:maps[m.map]}):paint);world.add(mesh)
+  if(m.float){ // planes and ducks ride the water
+   const {at:[x,,z],beat,sway,rise}=m.float;mesh.position.set(x,0,z)
+   moving.push((dt,t)=>{mesh.position.y=sin(t*1.15+beat)*rise;mesh.rotation.set(sin(t*.83+beat*1.7)*sway,sin(t*.31+beat)*sway*1.4,cos(t*.97+beat)*sway)})
+  }
  })
  // Soft round shadows for whatever moves; everything still has its shadow painted on the ground.
  const dab=keep(new T.CircleGeometry(1,24));dab.rotateX(-PI/2)
@@ -88,7 +89,7 @@ export async function makeArea(buffer){
   const [bx,by,bw,bh]=c.box,wash=flat({map:maps[c.map]}),side=flat({color:c.side})
   for(let i=0;i<uv.count;i++)uv.setXY(i,(uv.getX(i)*head.size[0]-bx)/bw,1-((1-uv.getY(i))*head.size[1]-by)/bh)
   const g=new T.Mesh(geo,[wash,side]);world.add(g)
-  moving.push((dt,t)=>{const s=sin(t*.7+c.beat)*.045;g.position.set(mid.x+sin(t*.13+c.beat)*c.roam,.004,mid.y+cos(t*.11+c.beat*2)*c.roam*.6);g.scale.set(1+s,1+.18*sin(t*.7+c.beat+1),1-s)})
+  moving.push((dt,t)=>{const s=sin(t*.7+c.beat)*.045;g.position.set(mid.x+sin(t*.13+c.beat)*c.roam,(c.lift||0)+.004,mid.y+cos(t*.11+c.beat*2)*c.roam*.6);g.scale.set(1+s,1+.18*sin(t*.7+c.beat+1),1-s)})
  }
  const view={yaw:0,pitch:head.el,zoom:1,x:0,z:0},goal={...view}
  return {
@@ -98,7 +99,7 @@ export async function makeArea(buffer){
   // Moves everything on by dt seconds and frames the scene. `room` is the part of the screen kept clear for the info card.
   step(dt,t,k,W,H,room,night){
    for(const key in view)view[key]+=(goal[key]-view[key])*k
-   for(const f of moving)f(dt,t,view)
+   clock.value=t;for(const f of moving)f(dt,t,view)
    const tall=head.size[1]*head.unit,free=[W-room[0],H-room[1]]
    const fit=max(wide*W/free[0]*.985*(W/H<.79?.68:1),tall*W/free[1]*.985)/view.zoom,w=fit/2,h=w*H/W
    Object.assign(camera,{left:-w,right:w,top:h,bottom:-h})

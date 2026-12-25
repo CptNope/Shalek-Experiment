@@ -6,6 +6,7 @@ Each scene is one file, `src/areas/<number>.bin`, fetched only when someone open
 | Place | File | Triangles | Draw calls | Size |
 |---|---|---|---|---|
 | Lab Headquarters | `0.bin` | 65,336 | about 20 | 1.3 MB |
+| Collaboration Hub | `2.bin` | 19,745 | 17 | 0.5 MB |
 
 ## How a scene is made
 
@@ -19,4 +20,13 @@ Each scene is one file, `src/areas/<number>.bin`, fetched only when someone open
 
 Step 7 reads `raster` from `tools/portraits/core/u.py`. Folder names at the top of the scripts are the ones used here and will need changing elsewhere.
 
-No image or 3D generator was used for Lab Headquarters.
+## The Collaboration Hub
+
+`hub.py` holds its measurements, `prep_hub.py` finds its trees and its purple cell, and `area.py hub 2` builds it.
+
+- The land and the dock stand above the water, so there are two grounds, each cleaned separately.
+- `kit.py` builds the railings, tires, sign posts, seaplanes and ducks from plain colours. They are lifted off the drawing first, and the deck planks are filled along their own direction.
+- The planes and ducks ride on the water, and the page sways the drawn water slightly.
+- The drawing crops the top of the terminal's roof, so the missing part is a guess.
+
+No image or 3D generator was used for either place.

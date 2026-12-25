@@ -1,8 +1,8 @@
 """trees.py : leafy blobs as clusters of balls that fill the drawn outline exactly, painted with the drawing itself"""
 import numpy as np,cv2,trimesh
 BALL=trimesh.creation.icosphere(subdivisions=1);LOW=trimesh.creation.icosphere(subdivisions=1)
-def balls(mask,cap,small=6.,cover=.72,most=60):
-    d=cv2.distanceTransform(np.pad(mask,1).astype(np.uint8),cv2.DIST_L2,5)[1:-1,1:-1];out=[];d=d.copy();full=d.copy();yy,xx=np.mgrid[:mask.shape[0],:mask.shape[1]]
+def balls(mask,cap,small=6.,cover=.72,most=60,open_top=False):
+    top=50 if open_top else 1;q=np.pad(mask,1).astype(np.uint8);q=np.vstack([np.repeat(q[1:2],top-1,0),q]) if open_top else q;d=cv2.distanceTransform(q,cv2.DIST_L2,5)[top:-1,1:-1];out=[];d=d.copy();full=d.copy();yy,xx=np.mgrid[:mask.shape[0],:mask.shape[1]]
     while len(out)<most:
         y,x=np.unravel_index(d.argmax(),d.shape);r=full[y,x]
         if d[y,x]<small:break

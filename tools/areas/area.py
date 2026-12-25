@@ -1,131 +1,162 @@
 """area.py name number : one of the lab's detailed place drawings as a small 3D scene (src/areas/<number>.bin)
 
-Reads work/<name>/art.png (the drawing) and the measurements in <name>.py. See README.md."""
+Reads work/<name>/art.png (the drawing), its leaf mask and cells, and the measurements in <module>.py. See README.md."""
 import sys,io,json,struct,importlib,numpy as np,cv2
 from PIL import Image
 sys.path.insert(0,'/home/claude/core')
 from u import raster
 from solids import Solids,pack
 from trees import balls,grow,solid
-name,num=sys.argv[1],sys.argv[2];W_='/home/claude/areas/'+name+'/';G=importlib.import_module(getattr(sys.modules[__name__],'x',None) or {'hq':'headquarters'}.get(name,name))
-art=cv2.cvtColor(cv2.imread(W_+'art.png'),cv2.COLOR_BGR2RGB);H,W=art.shape[:2];EL=np.radians(getattr(G,'EL',33));sin,cos=np.sin(EL),np.cos(EL);unit=16/W
-world=lambda p:np.stack([(p[:,0]-W/2)*unit,p[:,2]/cos*unit,(p[:,1]+p[:,2]-H/2)/sin*unit],1)
-S=Solids(sin,cos);G.build(S);own=S.owner(raster,W,H);cells=json.load(open(W_+'cells.json'))
+from roads import underlay,smooth,fill
+from kit import Kit
+name,num=sys.argv[1],sys.argv[2];W_='/home/claude/areas/'+name+'/';G=importlib.import_module({'hq':'headquarters'}.get(name,name));opt=lambda k,d=None:getattr(G,k,d)
+art=cv2.cvtColor(cv2.imread(W_+'art.png'),cv2.COLOR_BGR2RGB);H,W=art.shape[:2];lab=cv2.cvtColor((art/255).astype(np.float32),cv2.COLOR_RGB2LAB)
+EL=np.radians(opt('EL',33));sin,cos=np.sin(EL),np.cos(EL);unit=16/W;LIFT=opt('HIGH',0);PAD=200
+flat=lambda P:(P-np.array([W/2,0,H/2/sin]))*unit                                   # drawing pixels in space -> the scene's units
+place=lambda p:np.stack([p[:,0],p[:,2]/cos,(p[:,1]+p[:,2])/sin],1)                  # (u,v,height) -> drawing pixels in space
+S=Solids(sin,cos)
+if opt('LAND'):
+    e=np.array(G.EDGE,float);g=np.stack([e[:,0],(e[:,1]+LIFT)/sin],1);d=np.gradient(g,axis=0);n=np.stack([-d[:,1],d[:,0]],1);n/=np.linalg.norm(n,axis=1,keepdims=True);n[0]=n[-1]=0;b=g+n*opt('SLOPE',34);b=[(x,z*sin) for x,z in b]
+    S.prism(G.LAND,LIFT,0,b+[(u,v+LIFT) for u,v in G.LAND[len(e):]],lid='land')
+G.build(S);ownP=S.owner(raster,W,H,PAD);own=ownP[PAD:-PAD,PAD:-PAD];kind=np.array([f.kind for f in S.faces]);onland=(own>=0)&(kind[np.maximum(own,0)]=='land') if LIFT else np.zeros((H,W),bool)
+stands=(own>=0)&~onland;cells=json.load(open(W_+'cells.json'));cover=G.cover(art,lab) if opt('cover') else np.zeros((H,W),np.uint8)
+issign=(own>=0)&(kind[np.maximum(own,0)]=='sign')
 # ---- leaves
-leaf=np.load(W_+'tm.npy').astype(np.uint8);inb=cv2.erode((own>=0).astype(np.uint8),np.ones((3,3)));k,lb,st,_=cv2.connectedComponentsWithStats(leaf)
+leaf=np.load(W_+'tm.npy').astype(np.uint8);inb=cv2.erode(stands.astype(np.uint8),np.ones((3,3)));k,lb,st,_=cv2.connectedComponentsWithStats(leaf)
 for i in range(1,k):
     m=lb==i
-    if (inb[m]>0).mean()>.93 and st[i,4]<1500 and st[i,3]<60 and not any(st[i,0]<u<st[i,0]+st[i,2] and st[i,1]<v<st[i,1]+st[i,3] for u,v in getattr(G,'KEEP',[])):leaf[m]=0
-k,lb,st,_=cv2.connectedComponentsWithStats(leaf);TP=[];nb=0;tm=[]
+    if (inb[m]>0).mean()>.93 and st[i,4]<1500 and st[i,3]<60:leaf[m]=0
+k,lb,st,_=cv2.connectedComponentsWithStats(leaf);TP=[];nb=0
 for i in range(1,k):
-    x,y,w,h,a=st[i];m=lb[y:y+h,x:x+w]==i;big=min(w,h)>150
-    B=balls(m,cap=46 if big else 34,small=11 if big else 6.5,cover=.95 if big else .9,most=90 if big else 26);tall=G.tall(x,y,w,h) if hasattr(G,'tall') else (120 if big and (x<20 or y+h>H-12 or x+w>W-12) else 74 if big else 46+.25*min(w,h))
-    B=[(x+u,y+v,r) for u,v,r in B];full=lb==i;B=[(u,v,r,e) for u,v,r,e in grow(full,B,sin,cos,tall)];nb+=len(B)
-    if B:P,N,T,F=solid(B,sin,cos);P=(P-np.array([W/2,0,H/2/sin]))*unit;TP.append((i,P,N,T,F))
-print('trees',len(TP),'balls',nb,'triangles',sum(len(t[4]) for t in TP),'solids',len(S.faces))
+    x,y,w,h,a=st[i];full=lb==i;big=min(w,h)>150;R=opt('ROUND',(34,46))
+    B=balls(full[y:y+h,x:x+w],cap=R[1] if big else R[0],small=11 if big else 6.5,cover=.95 if big else .9,most=90 if big else 26,open_top=bool(LIFT) and y==0);tall=120 if big and (x<20 or y+h>H-12 or x+w>W-12) else 74 if big else 46+.25*min(w,h)
+    B=[(u,v,r,e+LIFT) for u,v,r,e in grow(full,[(x+u,y+v,r) for u,v,r in B],sin,cos,tall)];nb+=len(B)
+    if B:P,N,T,F=solid(B,sin,cos);T=T.clip([x+1,y+1],[x+w-2,y+h-2]);TP.append((i,P,N,T,F))
+kit=Kit(sin,cos);EX=G.extras(kit) if opt('extras') else []
+print('trees',len(TP),'balls',nb,'triangles',sum(len(t[4]) for t in TP),'solids',len(S.faces),'small things',sum(len(x['C']) for x in EX))
 # ---- what stands on the ground, and the ground without it
-gone=(leaf>0)|(own>=0)
+gone=(leaf>0)|stands|(cover>0)
 for c in G.CELLS:cv2.circle(q:=np.zeros((H,W),np.uint8),(c[0],c[1]),c[2]+5,1,-1);gone|=q>0
-for c in('purple1','purple2'):
-    if c in cells:x,y,w,h=cells[c]['box'];l=cv2.cvtColor((art[y:y+h,x:x+w]/255).astype(np.float32),cv2.COLOR_RGB2LAB);m=((l[...,1]>9)&(l[...,2]<5)).astype(np.uint8);cv2.drawContours(m,[(np.array(cells[c]['outline'])-[x,y]).round().astype(np.int32)],-1,1,-1);gone[y:y+h,x:x+w]|=cv2.dilate(m,np.ones((13,13)))>0
-if hasattr(G,'SIGN'):x0,y0,x1,y1=G.SIGN['box'];gone[y0-3:y1+4,x0-3:x1+4]=1;u,v=G.SIGN['foot'];gone[y1:v+9,u-9:u+10]=1
-gone=gone.astype(np.uint8);l=cv2.cvtColor((art/255).astype(np.float32),cv2.COLOR_RGB2LAB)
-for x0,y0,x1,y1 in getattr(G,'SWEEP',[]):q=gone[y0:y1,x0:x1];q|=((l[y0:y1,x0:x1,0]<76)|(l[y0:y1,x0:x1,1]<-4)).astype(np.uint8)
-# the thin dark shadow drawn beside each leaf and wall goes with it
-edge=((l[...,0]<50)&(cv2.dilate(gone,np.ones((25,25)))>0)&(l[...,1]<14)).astype(np.uint8);gone=cv2.dilate(gone|cv2.morphologyEx(edge,cv2.MORPH_OPEN,np.ones((2,2))),cv2.getStructuringElement(2,(11,11)))
-clean=W_+'ground.png'
-import os
-if os.path.exists(clean):under=cv2.cvtColor(cv2.imread(clean),cv2.COLOR_BGR2RGB)
-else:
-    under=G.underlay(art,gone)
-a=cv2.GaussianBlur(gone.astype(np.float32),(0,0),1.2)[...,None];ground=art*(1-a)+under*a
+for c in opt('CREEPERS',{}):x,y,w,h=cells[c]['box'];l=lab[y:y+h,x:x+w];m=((l[...,1]>9)&(l[...,2]<5)).astype(np.uint8);cv2.drawContours(m,[(np.array(cells[c]['outline'])-[x,y]).round().astype(np.int32)],-1,1,-1);gone[y:y+h,x:x+w]|=cv2.dilate(m,np.ones((13,13)))>0
+if opt('SIGN'):x0,y0,x1,y1=G.SIGN['box'];gone[y0-3:y1+4,x0-3:x1+4]=1;u,v=G.SIGN['foot'];gone[y1:v+9,u-9:u+10]=1
+gone=gone.astype(np.uint8)
+for x0,y0,x1,y1 in opt('SWEEP',[]):q=gone[y0:y1,x0:x1];q|=((lab[y0:y1,x0:x1,0]<76)|(lab[y0:y1,x0:x1,1]<-4)).astype(np.uint8)
+edge=((lab[...,0]<50)&(cv2.dilate(gone,np.ones((25,25)))>0)&(lab[...,1]<14)).astype(np.uint8) # the thin dark shadow drawn beside each leaf and wall goes with it
+gone=cv2.dilate(gone|cv2.morphologyEx(edge,cv2.MORPH_OPEN,np.ones((2,2))),cv2.getStructuringElement(2,(11,11)))
+roadish=lambda l:(l[...,1]>14)&(l[...,2]>14);mix=lambda m,u:(lambda a:art*(1-a)+u*a)(cv2.GaussianBlur(m.astype(np.float32),(0,0),1.2)[...,None])
+if LIFT:
+    inland=cv2.erode(np.where(onland,1,0).astype(np.uint8),np.ones((9,9)));land=np.zeros((H,W),np.uint8);cv2.fillPoly(land,[np.round(G.LAND).astype(np.int32)],1)
+    top=mix(gone|(1-inland),underlay(art,gone|(1-inland),G.ROADS,roadish,land));wet=1-cv2.dilate(((own>=0)|(cover>0)).astype(np.uint8),np.ones((13,13)));wet&=(lab[...,2]<4).astype(np.uint8);ground=mix(1-wet,cv2.medianBlur(fill(art,1-wet),31))
+else:ground=mix(gone,underlay(art,gone,G.UNDER,roadish))
 # soft shadows, away from the light, baked in once
-sh=np.zeros((H,W),np.float32);lx,lz=.42,-.10
-def cast(P,F):
-    q=np.stack([P[:,0]/unit+W/2+P[:,1]/unit*lx,(P[:,2]/unit+P[:,1]/unit*lz)*sin+H/2],1).round().astype(np.int32)
-    for t in F:cv2.fillConvexPoly(sh,q[list(t)],1.)
-for f in S.faces:cast(world(np.array(f.pts)),f.tris)
-b=sh.copy();sh[:]=0
-for _,P,N,T,F in TP:cast(P,F)
-sh=np.maximum(cv2.GaussianBlur(b,(0,0),3.2)*.30,cv2.GaussianBlur(sh,(0,0),3.)*.26);ground=ground*(1-sh[...,None]*np.array([.80,1.,.92]))
-GW=2048;g=cv2.resize(ground.clip(0,255).astype(np.uint8),(GW,round(GW*H/W)),interpolation=cv2.INTER_AREA)
+lx,lz=.42,-.10
+def cast(P,F,e=0):
+    m=np.zeros((H,W),np.float32);y=P[:,1]-e/cos;q=np.stack([P[:,0]+y*lx,(P[:,2]+y*lz)*sin-e],1).round().astype(np.int32)
+    for t in F:
+        if y[list(t)].max()>1:cv2.fillConvexPoly(m,q[list(t)],1.)
+    return m
+def shade(img,hard,soft):return img*(1-np.maximum(cv2.GaussianBlur(hard,(0,0),3.2)*.30,cv2.GaussianBlur(soft,(0,0),3.)*.26)[...,None]*np.array([.80,1.,.92]))
+none=np.zeros((H,W),np.float32);many=lambda fs,e:np.maximum.reduce([cast(place(np.array(f.pts)),f.tris,e) for f in fs]) if fs else none
+def pile(gen):
+    m=none
+    for x in gen:m=np.maximum(m,x)
+    return m
+if LIFT:
+    ground=shade(ground,pile(cast(place(np.array(f.pts)),f.tris) for f in S.faces if f.kind!='land'),none)
+    top=shade(top,pile(cast(place(np.array(f.pts)),f.tris,LIFT) for f in S.faces if f.kind!='land'),np.maximum(pile(cast(P,F,LIFT) for _,P,N,T,F in TP),pile(cast(x['P'].reshape(-1,3),np.arange(len(x['P'])*3).reshape(-1,3),LIFT) for x in EX if 'float' not in x)))
+else:ground=shade(ground,pile(cast(place(np.array(f.pts)),f.tris) for f in S.faces),pile(cast(P,F) for _,P,N,T,F in TP))
+u8=lambda a:a.clip(0,255).astype(np.uint8);GW=opt('WIDE',2048);g=cv2.resize(u8(ground),(GW,round(GW*H/W)),interpolation=cv2.INTER_AREA)
 # ---- one sheet of paint: a patch for each visible face, then a patch for each tree
 patch=[];key={}
 def add(k,rgb,x,y,s=1.):key[k]=len(patch);patch.append((rgb,x,y,s))
-for i,f in enumerate(S.faces):
-    if f.kind in('back','turn'):continue
-    p=np.array([q[:2] for q in f.pts]);x0,y0=np.floor(p.min(0)).astype(int)-2;x1,y1=np.ceil(p.max(0)).astype(int)+3;x0,y0=max(0,x0),max(0,y0);x1,y1=min(W,x1),min(H,y1);c=art[y0:y1,x0:x1].copy();m=np.zeros(c.shape[:2],np.uint8);cv2.fillPoly(m,[(p-[x0,y0]).round().astype(np.int32)],1)
-    see=(own[y0:y1,x0:x1]==i)&(leaf[y0:y1,x0:x1]==0);see=cv2.erode(see.astype(np.uint8),np.ones((3,3)))
-    if see.sum()<12:see=(own[y0:y1,x0:x1]==i).astype(np.uint8)
-    if see.sum()<4:c[:]=np.median(art[y0:y1,x0:x1][m>0],0) if m.any() else 128
+artP=cv2.copyMakeBorder(art,PAD,PAD,PAD,PAD,cv2.BORDER_REFLECT);wipe=((leaf>0)|(cover>0)).astype(np.uint8);wipe[issign]=0
+if opt('mend'):q,d=G.mend(art,cv2.dilate(wipe,np.ones((9,9))));artP[PAD:-PAD,PAD:-PAD]=q;wipe[d>0]=0
+wipeP=cv2.copyMakeBorder(wipe,PAD,PAD,PAD,PAD,cv2.BORDER_REFLECT)
+def crop(a,x0,y0,x1,y1):return a[y0+PAD:y1+PAD,x0+PAD:x1+PAD]
+def paint(pts,ids,wide=26,trim=3):
+    p=np.asarray(pts);x0,y0=np.maximum(np.floor(p.min(0)).astype(int)-2,-PAD);x1,y1=np.minimum(np.ceil(p.max(0)).astype(int)+3,[W+PAD,H+PAD]);c=crop(artP,x0,y0,x1,y1).copy();o=np.isin(crop(ownP,x0,y0,x1,y1),ids);see=cv2.erode((o&(crop(wipeP,x0,y0,x1,y1)==0)).astype(np.uint8),np.ones((trim,trim)))
+    if see.sum()<12:see=o.astype(np.uint8)
+    if see.sum()<4:m=np.zeros(c.shape[:2],np.uint8);cv2.fillPoly(m,[(p-[x0,y0]).round().astype(np.int32)],1);c[:]=np.median(c[m>0],0) if m.any() else 128
     else:
-        hole=((see==0)).astype(np.uint8);_,l=cv2.distanceTransformWithLabels(hole,cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL);yy,xx=np.where(see>0);lut=np.zeros((l.max()+1,3),np.uint8);lut[l[yy,xx]]=c[yy,xx];near=lut[l];d=cv2.distanceTransform(hole,cv2.DIST_L2,5)
-        # near an edge the paint carries on; deep inside a hidden part it settles to the face's main colour
-        mid=np.median(c[see>0],0);t=np.clip((d-10)/26,0,1)[...,None];c=np.where(hole[...,None]>0,near*(1-t)+mid*t,c).astype(np.uint8)
-    add(('f',i),c,x0,y0)
+        hole=(see==0).astype(np.uint8);near=fill(c,hole);d=cv2.distanceTransform(hole,cv2.DIST_L2,5)
+        mid=np.median(c[see>0],0);t=np.clip((d-10)/wide,0,1)[...,None];c=np.where(hole[...,None]>0,near*(1-t)+mid*t,c).astype(np.uint8) # near an edge the paint carries on; deep inside it settles to the main colour
+    return c,x0,y0
+skins={}
+for i,f in enumerate(S.faces):
+    if f.kind=='skin':skins.setdefault(f.twin[0],[]).append(i)
+    elif f.kind not in('back','turn','land'):c,x,y=paint([q[:2] for q in f.pts],[i]);z=.72 if c.shape[1]>500 and f.kind=='roof' else 1.;add(('f',i),c if z==1 else cv2.resize(c,(round(c.shape[1]*z),round(c.shape[0]*z)),interpolation=cv2.INTER_AREA),x,y,z)
+for n_,ids in skins.items():add(('s',n_),*paint([q[:2] for i in ids for q in S.faces[i].pts],ids,400,11))
 turn=[p[:2] for f in S.faces if f.kind=='turn' for p in f.pts]
 if turn:p=np.array(turn);x0,y0=np.floor(p.min(0)).astype(int)-2;x1,y1=np.ceil(p.max(0)).astype(int)+3;add('turn',art[y0:y1,x0:x1].copy(),x0,y0)
-spread=lambda c,m:(lambda l:(lambda lut:lut[l])((lambda a:(a.__setitem__(l[m>0],c[m>0]),a)[1])(np.zeros((l.max()+1,3),np.uint8))))(cv2.distanceTransformWithLabels((m==0).astype(np.uint8),cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL)[1])
+spread=lambda c,m:fill(c,(m==0).astype(np.uint8))
 for i,P,N,T,F in TP:
-    x,y,w,h,_a=st[i];x0,y0=max(0,x-3),max(0,y-3);x1,y1=min(W,x+w+3),min(H,y+h+3);m=cv2.erode((lb[y0:y1,x0:x1]==i).astype(np.uint8),np.ones((3,3)));m=m if m.any() else (lb[y0:y1,x0:x1]==i).astype(np.uint8);c=spread(art[y0:y1,x0:x1],m);s=.62 if min(w,h)>150 else .8
-    add(('t',i),cv2.resize(c,(max(2,round((x1-x0)*s)),max(2,round((y1-y0)*s))),interpolation=cv2.INTER_AREA),x0,y0,s)
-if hasattr(G,'SIGN'):x0,y0,x1,y1=G.SIGN['box'];add('sign',art[y0:y1,x0:x1],x0,y0)
+    x,y,w,h,_a=st[i];x0,y0=max(0,x-3),max(0,y-3);x1,y1=min(W,x+w+3),min(H,y+h+3);m=((lb[y0:y1,x0:x1]==i)&(cover[y0:y1,x0:x1]==0)).astype(np.uint8);q=cv2.erode(m,np.ones((3,3)));m=q if q.any() else m if m.any() else (lb[y0:y1,x0:x1]==i).astype(np.uint8);s=.62 if min(w,h)>150 else .8
+    add(('t',i),cv2.resize(spread(art[y0:y1,x0:x1],m),(max(2,round((x1-x0)*s)),max(2,round((y1-y0)*s))),interpolation=cv2.INTER_AREA),x0,y0,s)
+if opt('SIGN'):x0,y0,x1,y1=G.SIGN['box'];add('sign',art[y0:y1,x0:x1],x0,y0)
+for c in sorted({c for x in EX for c in x['C']}):add(('c',c),np.full((4,4,3),c,np.uint8),0,0)
 AW=2048;at,ah=pack([(p[0].shape[1]+4,p[0].shape[0]+4) for p in patch],AW);AH=int(np.ceil(ah/64)*64);A=np.zeros((AH,AW,3),np.uint8)
 for (c,*_),(x,y) in zip(patch,at):q=cv2.copyMakeBorder(c,2,2,2,2,cv2.BORDER_REPLICATE);A[y:y+q.shape[0],x:x+q.shape[1]]=q
-def uv(k,p):j=key[k];_,x,y,s=patch[j];ax,ay=at[j];p=np.asarray(p,float);return np.stack([((p[:,0]-x)*s+2+ax)/AW,((p[:,1]-y)*s+2+ay)/AH],1)
+def uv(k,p):j=key[k];_,x,y,s=patch[j];ax,ay=at[j];p=np.asarray(p,float);return np.stack([((p[:,0]-x)*s+2+ax)/AW,1-((p[:,1]-y)*s+2+ay)/AH],1)
 # ---- meshes
-V,N,U,F=[],[],[],[];o=0;cam=np.array([0,sin,cos])
-def put(P,T,n,u):
-    global o;V.append(P);N.append(n);U.append(u);F.append(np.asarray(T)+o);o+=len(P)
-axis=None
+parts=[];cam=np.array([0,sin,cos])
 for i,f in enumerate(S.faces):
-    p=np.array(f.pts);P=world(p);t=np.array(f.tris);n=np.cross(P[t[0][1]]-P[t[0][0]],P[t[0][2]]-P[t[0][0]]);n/=np.linalg.norm(n)+1e-12
+    p=np.array(f.pts);P=place(p);t=np.array(f.tris);n=np.cross(P[t[0][1]]-P[t[0][0]],P[t[0][2]]-P[t[0][0]]);n/=np.linalg.norm(n)+1e-12
+    if f.kind=='land':continue
     if f.kind=='turn':
-        ax=np.array([[1049,1081,134.]]);ctr=world(ax)[0];out=P.mean(0)-ctr;out[1]=max(out[1],0)*.6
+        u,v,e=G.TURN;ctr=place(np.array([[u,v,e]],float))[0];out=P.mean(0)-ctr;out[1]=max(out[1],0)*.6
         if n@out<0:t=t[:,::-1];n=-n
         q=p[:,:2].copy()
-        if n@cam<.04:
-            base=1081-(p[:,2]-134);q[:,1]=2*base-q[:,1]
-        q=q.clip([p0+2 for p0 in patch[key['turn']][1:3]],[patch[key['turn']][1]+patch[key['turn']][0].shape[1]-3,patch[key['turn']][2]+patch[key['turn']][0].shape[0]-3]);u=uv('turn',q)
+        if n@cam<.04:q[:,1]=2*(v-(p[:,2]-e))-q[:,1]
+        c,x,y,_=patch[key['turn']];u=uv('turn',q.clip([x+2,y+2],[x+c.shape[1]-3,y+c.shape[0]-3]))
+    elif f.kind=='skin':
+        ids=skins[f.twin[0]];ctr=np.mean([place(np.array(S.faces[j].pts)).mean(0) for j in ids],0);ctr[1]-=60
+        if n@(P.mean(0)-ctr)<0:t=t[:,::-1];n=-n
+        u=uv(('s',f.twin[0]),(p if n@cam>.04 else np.array(f.twin[1]))[:,:2])
     else:
         away=f.kind=='back'
         if (n@cam<0)!=away:t=t[:,::-1];n=-n
-        if away:
-            tw=S.faces[f.twin];q=np.array([a[:2] for a in tw.pts]);q=q[[3,2,1,0]] if len(q)==4 and len(p)==4 else q[:1].repeat(len(p),0);u=uv(('f',f.twin),q)
+        if away:tw=S.faces[f.twin];q=np.array([a[:2] for a in tw.pts]);q=q[[3,2,1,0]] if len(q)==4 and len(p)==4 else np.repeat(q[:1]*.7+q.mean(0)[None]*.3,len(p),0);u=uv(('f',f.twin),q)
         else:u=uv(('f',i),p[:,:2])
-    put(P,t,np.repeat(n[None],len(P),0),u)
-solidT=sum(map(len,F))
-for i,P,Nn,T,f in TP:put(P,f,Nn,uv(('t',i),T))
-models=[];cut=[]
-def chunk(ids): # 16-bit indexes
-    global models
-    v=np.concatenate([V[j] for j in ids]);n=np.concatenate([N[j] for j in ids]);u=np.concatenate([U[j] for j in ids]);off=0;f=[]
-    for j in ids:f.append(F[j]-F[j].min()+0 if False else F[j]-base[j]+off);off+=len(V[j])
-    f=np.concatenate(f);lo=v.min(0)-.001;span=float((v.max(0)-lo).max())+.001
-    models.append(({'lo':lo.round(5).tolist(),'span':round(span,5)},dict(p=np.round((v-lo)/span*65535).astype('<u2'),n=np.round(n*127).astype('i1'),u=np.round(np.stack([u[:,0],1-u[:,1]],1)*65535).astype('<u2'),i=f.astype('<u2'))))
-base=np.cumsum([0]+[len(v) for v in V]);cur=[];c=0
-for j in range(len(V)):
-    if c+len(V[j])>65000:chunk(cur);cur=[];c=0
-    cur.append(j);c+=len(V[j])
-chunk(cur)
+    parts.append((flat(P),np.repeat(n[None],len(P),0),u,t))
+solidT=sum(len(p[3]) for p in parts)
+for i,P,N,T,f in TP:parts.append((flat(P),N,uv(('t',i),T),f))
+models=[]
+def model(ps,**more):
+    v,n,u=[np.concatenate([p[j] for p in ps]) for j in range(3)];o=np.cumsum([0]+[len(p[0]) for p in ps]);f=np.concatenate([p[3]+k for p,k in zip(ps,o)]);lo=v.min(0)-.001;span=float((v.max(0)-lo).max())+.001
+    models.append(({'lo':lo.round(5).tolist(),'span':round(span,5),**more},dict(p=np.round((v-lo)/span*65535).astype('<u2'),n=np.round(n*127).astype('i1'),u=np.round(u.clip(0,1)*65535).astype('<u2'),i=f.astype('<u2'))))
+def thing(x):
+    P=x['P'].reshape(-1,3);u=np.repeat(np.concatenate([uv(('c',c),[(2,2)]) for c in x['C']]),3,0);N=x['N'].reshape(-1,3);k=np.concatenate([np.round(P,2),np.round(N,2),np.round(u,5)],1);_,a,b=np.unique(k,axis=0,return_index=True,return_inverse=True);return P[a],N[a],u[a],b.reshape(-1,3)
+for x in EX:
+    if 'float' not in x:P,N,u,f=thing(x);parts.append((flat(P),N,u,f))
+cur=[];c=0
+for p in parts:
+    if c+len(p[0])>65000:model(cur);cur=[];c=0
+    cur.append(p);c+=len(p[0])
+model(cur)
+for x in EX:
+    if 'float' in x:P,N,u,f=thing(x);o=place(np.array([[*x['float'],0]],float));at0=flat(o)[0];model([((P-o)*unit,N,u,f)],float=dict(at=at0.round(5).tolist(),beat=x['beat'],sway=x['sway'],rise=x['rise']))
 # ---- file
-blob=b'';head=dict(size=[W,H],unit=round(unit,8),el=round(float(EL),5),thick=.55,soil='#c9a07f',models=[],pictures=[],riders=[],crawlers=[])
+blob=b'';head=dict(size=[W,H],unit=round(unit,8),el=round(float(EL),5),thick=.55,soil=opt('SOIL','#c9a07f'),models=[],pictures=[],riders=[],crawlers=[])
+if opt('SEA'):head['water']=1
 def raw(a):
     global blob
     while len(blob)%4:blob+=b'\0'
     r=[len(blob),a.size];blob+=a.tobytes();return r
 webp=lambda im,q=84:(lambda b:(Image.fromarray(im).save(b,'WEBP',quality=q,method=6),np.frombuffer(b.getvalue(),'u1'))[1])(io.BytesIO())
-for h,parts in models:head['models'].append({**h,**{k:raw(a) for k,a in parts.items()}})
 pics=[webp(g),webp(A,82)];small=lambda n:cv2.cvtColor(cv2.imread(W_+n,cv2.IMREAD_UNCHANGED),cv2.COLOR_BGRA2RGBA if 'shine' in n else cv2.COLOR_BGR2RGB)
+if LIFT: # the top of the land has a picture of its own
+    f=next(f for f in S.faces if f.kind=='land');p=np.array(f.pts);x1,y1=int(p[:,0].max()),int(p[:,1].max());y0=int(p[:,1].min());q=cv2.copyMakeBorder(u8(top),-y0,0,0,0,cv2.BORDER_REPLICATE)[:y1-y0,:x1];pw=1664;q=cv2.resize(q,(pw,round(pw*q.shape[0]/q.shape[1])),interpolation=cv2.INTER_AREA)
+    P=place(p);t=np.array(f.tris);n=np.cross(P[t[0][1]]-P[t[0][0]],P[t[0][2]]-P[t[0][0]]);t=t if n[1]>0 else t[:,::-1]
+    model([(flat(P),np.repeat([[0,1.,0]],len(P),0),np.stack([p[:,0]/x1,1-(p[:,1]-y0)/(y1-y0)],1),t)],map=len(pics));pics.append(webp(q,84));cv2.imwrite('/tmp/land.jpg',cv2.cvtColor(q,cv2.COLOR_RGB2BGR))
+for h,ps in models:head['models'].append({**h,**{k:raw(a) for k,a in ps.items()}})
 for u,v,r,n,path,back,frm,speed in G.CELLS:
     if frm is None: # start where the drawing has it
-        from roads import smooth
         q=smooth(path)/[1,sin];l=np.r_[0,np.cumsum(np.linalg.norm(np.diff(q,axis=0),axis=1))];j=np.linalg.norm(q-[u,(v+r*cos)/sin],axis=1).argmin();frm=round(float(l[j]/l[-1]),4);frm=round(float(np.arccos(1-2*frm)/np.pi),4) if back else frm
     head['riders'].append(dict(map=len(pics),r=round(r*unit,5),path=path,back=back,**{'from':frm},speed=speed));pics+=[webp(small(n+'_body.png'),88),webp(small(n+'_shine.png'),88)]
-for c,(side,beat) in getattr(G,'CREEPERS',{}).items():
-    q=cells[c];x,y,w,h=q['box'];o_=np.array(q['outline']);m=np.zeros((h,w),np.uint8);cv2.fillPoly(m,[(o_-[x,y]).round().astype(np.int32)],1);head['crawlers'].append(dict(map=len(pics),outline=[[round(float(a),1),round(float(b)+7,1)] for a,b in o_],at=[x+w/2,y+h/2+7],box=[x,y+7,w,h],side=side,beat=beat,high=round(8/cos*unit,4),roam=.06));pics.append(webp(spread(art[y:y+h,x:x+w],cv2.erode(m,np.ones((3,3)))),86))
-if hasattr(G,'SIGN'):
-    x0,y0,x1,y1=G.SIGN['box'];u,v=G.SIGN['foot'];q=uv('sign',[(x0,y0),(x1,y1)]);head['sign']=dict(at=[u,v],w=(x1-x0)*unit,h=(y1-y0)*unit/cos,foot=(v-y1)*unit/cos,uv=[round(float(q[0,0]),5),round(1-float(q[1,1]),5),round(float(q[1,0]),5),round(1-float(q[0,1]),5)])
+for c,(side,beat) in opt('CREEPERS',{}).items():
+    q=cells[c];x,y,w,h=q['box'];o_=np.array(q['outline']);m=np.zeros((h,w),np.uint8);cv2.fillPoly(m,[(o_-[x,y]).round().astype(np.int32)],1);dy=7+LIFT;head['crawlers'].append(dict(map=len(pics),outline=[[round(float(a),1),round(float(b)+dy,1)] for a,b in o_],at=[x+w/2,y+h/2+dy],box=[x,y+dy,w,h],side=side,beat=beat,high=round(8/cos*unit,4),lift=round(LIFT/cos*unit,5),roam=.06));pics.append(webp(spread(art[y:y+h,x:x+w],cv2.erode(m,np.ones((3,3)))),86))
+if opt('SIGN'):
+    x0,y0,x1,y1=G.SIGN['box'];u,v=G.SIGN['foot'];q=uv('sign',[(x0,y0),(x1,y1)]);head['sign']=dict(at=[u,v],w=(x1-x0)*unit,h=(y1-y0)*unit/cos,foot=(v-y1)*unit/cos,uv=[round(float(q[0,0]),5),round(float(q[1,1]),5),round(float(q[1,0]),5),round(float(q[0,1]),5)])
 head['pictures']=[raw(p) for p in pics];h=json.dumps(head,separators=(',',':')).encode();h+=b' '*(-len(h)%4);out=struct.pack('<I',len(h))+h+blob
 open(f'/home/claude/shalek/src/areas/{num}.bin','wb').write(out);cv2.imwrite('/tmp/atlas.jpg',cv2.cvtColor(A,cv2.COLOR_RGB2BGR));cv2.imwrite('/tmp/ground.jpg',cv2.cvtColor(g,cv2.COLOR_RGB2BGR))
-print('triangles',sum(map(len,F)),'of which solids',solidT,'atlas',A.shape,'pictures KB',[len(p)//1024 for p in pics],'file KB',len(out)//1024)
+print('triangles',sum(len(m[1]['i'])//3 if m[1]['i'].ndim==1 else len(m[1]['i']) for m in models),'of which solids',solidT,'models',len(models),'atlas',A.shape,'pictures KB',[len(p)//1024 for p in pics],'file KB',len(out)//1024)
