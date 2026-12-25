@@ -72,10 +72,19 @@ for S_,l_ in(('L','l'),('R','r')):
 cov&=~((n3((A['P']-nkA)[:,[0,2]],axis=1)<.052)&(A['P'][:,1]>nkA[1]-.045))&~(tA>.22) # skin stays inside the collar and the sleeves, where a turn or a wave shows it
 E_=pairs(A['F']);hid=cov.copy()
 for _ in range(c.get('shy',2)):bad=~hid;hid[E_[bad[E_[:,0]],1]]=0;hid[E_[bad[E_[:,1]],0]]=0
+KL=c.get('keep_low')
+def onto(G,F_,k=1.,gap=.004): # the lower shirt takes the shape of the drawn waist it hangs over
+    if not KL:return G
+    y0_=c['shirt_y'][1]+.004;hi=y0_+.14;t=np.clip((hi-G[:,1])/.10,0,1);t=t*t*(3-2*t);u_=np.unique(oF[(part==1)&~isskin]);o_=oV[u_];o_=o_[(o_[:,1]>y0_-.12)&(o_[:,1]<hi+.02)]
+    def mids(P):
+        b=np.linspace(max(y0_-.10,P[:,1].min()),hi,12);x=[[*(np.percentile(q,3,axis=0)+np.percentile(q,97,axis=0))/2] for a,e in zip(b,b[1:]) if len(q:=P[(P[:,1]>=a-.006)&(P[:,1]<e+.006)][:,[0,2]])>8 or not (q:=P[:,[0,2]])[:0].any()];x=np.array(x);f_=np.convolve;x=np.stack([f_(np.pad(v,1,'edge'),[.25,.5,.25],'valid') for v in x.T],1);m=(b[1:]+b[:-1])/2;return lambda y:np.stack([np.interp(y,m,x[:,0]),np.interp(y,m,x[:,1])],1)
+    z=t>0;co_,cg=mids(o_),mids(G[G[:,1]<hi]);p=o_[:,[0,2]]-co_(o_[:,1]);rad=n3(p,axis=1);an_=np.arctan2(p[:,0],p[:,1]);ok=rad>np.median(rad)*.55;K=lambda a,y:np.c_[np.cos(a)*.10,np.sin(a)*.10,y];tr=cKDTree(K(an_,o_[:,1])[ok])
+    q=G[z][:,[0,2]]-cg(G[z][:,1]);a=np.arctan2(q[:,0],q[:,1]);d,i=tr.query(K(a,G[z][:,1]),k=14);w=1/(d+.006)**2;R_=(rad[ok][i]*w).sum(1)/w.sum(1);R_=np.maximum(R_,np.percentile(rad[ok][i],70,axis=1))*k+gap
+    T_=G.copy();T_[z]=np.c_[np.sin(a)*R_,G[z][:,1],np.cos(a)*R_];T_[z]+=np.c_[co_(G[z][:,1])[:,0],0*a,co_(G[z][:,1])[:,1]];D=smooth((T_-G)*t[:,None],pairs(F_),len(G),8);D[:,1]=0;return G+D
 keep=~hid[A['F']].all(1);print('skin kept',int(keep.sum()),'of',len(keep))
-S=move(sG,sW);Pn=move(pG,pW)
-if c.get('hip',.017) and not c.get('pocket'):
-    for k in('wristL','indexL','pinkyL'):J[k]=(np.array(J[k])+c.get('hip',.017)*np.array([.88,.0,-.47])).tolist()
+S=onto(move(sG,sW),sF);Pn=onto(move(pG,pW),pF,.94,0)
+if c.get('hip',0 if KL else .017) and not c.get('pocket'):
+    for k in('wristL','indexL','pinkyL'):J[k]=(np.array(J[k])+c.get('hip',0 if KL else .017)*np.array([.88,.0,-.47])).tolist()
     R=solve(J,TH,c['sex'],c['palm'],c['curl'])
 if not c.get('pocket'): # a hand on the hip rests on the cloth, not in it
     for r_ in range(6):
@@ -83,7 +92,7 @@ if not c.get('pocket'): # a hand on the hip rests on the cloth, not in it
         if p<=.0008:break
         g=(m_[z]*np.clip(.0015-h[z],0,.04)[:,None]).sum(0)*[1,0,1];g/=n3(g)+1e-9;print('hand out',round(float(p),4),g.round(2))
         for k in('wristL','indexL','pinkyL'):J[k]=(np.array(J[k])+g*min(p,.012)).tolist()
-        R=solve(J,TH,c['sex'],c['palm'],c['curl']);CARRY=np.einsum('bij,bjk->bik',R['A'],np.linalg.inv(A['A']));S=move(sG,sW);Pn=move(pG,pW)
+        R=solve(J,TH,c['sex'],c['palm'],c['curl']);CARRY=np.einsum('bij,bjk->bik',R['A'],np.linalg.inv(A['A']));S=onto(move(sG,sW),sF);Pn=onto(move(pG,pW),pF,.94,0)
 # the legs of the shorts meet at the top instead of leaving a thread of light
 hp,kn=mid('hipL','hipR'),mid('kneeL','kneeR');lt=np.array(J['hipL'])-np.array(J['hipR']);lt/=n3(lt);x0=hp+(kn-hp)*((Pn[:,1]-hp[1])/(kn[1]-hp[1]))[:,None];dx=(Pn-x0)@lt;np_=normals(Pn,pF);inn=(np.abs(dx)<.022)&((np_@lt)*np.sign(dx)<-.35);lowy=c['shorts_y'][1] if not c.get('long') else hp[1]-.15;rmp=np.clip((Pn[:,1]-lowy-.012)/.03,0,1);nd=np.maximum(np.abs(dx)-c.get('inseam',.009)*rmp,-.0006);Pn=np.where(inn[:,None],Pn+lt*((nd-np.abs(dx))*np.sign(dx))[:,None],Pn)
 # ---- head: face, beard and hair stay; below the jaw line its neck folds inside the core neck
@@ -104,15 +113,38 @@ if len(hr)>200:
     print('hair lifted',int((p>0).sum()),'of',len(hr))
 # ---- shoes and socks
 an=(J['ankleL'][1]+J['ankleR'][1])/2;fF=oF[part==1];fF=fF[oV[fF][:,:,1].max(1)<an+c.get('sock_up',.018)]
-if c.get('long'): # what is left of the old trousers is tucked up inside the new ones
+if KL: # someone who stands still keeps the drawn trousers and shoes of the first model; only a band of the new ones stays, as backing under the shirt
+    hem_=np.percentile(S[:,1],4);m=oV[oF].mean(1);q_=L_;dS=n3((q_-lab([c['shirt']])[0])*[.5,1,1],axis=1);dP=n3((q_-lab([c['shorts']])[0])*[.5,1,1],axis=1)
+    bad=(isskin&(m[:,1]>hem_-.14))|((dS<dP)&(m[:,1]>hem_-c.get('hem_band',.045)));g_=weld(oV,oF)[1];nb_=np.zeros(g_.max()+1,bool);nb_[g_[bad]]=1;bad|=nb_[g_].any(1)&(m[:,1]>hem_-.14)
+    z=(part==1)&(m[:,1]<hem_+KL)&~bad;fF=oF[z];g_=g_[z];_,cc=connected_components(coo_matrix((np.ones(len(g_)*2),(np.r_[g_[:,0],g_[:,1]],np.r_[g_[:,1],g_[:,2]])),shape=(g_.max()+1,)*2),directed=False);z=cc[g_[:,0]];fF=fF[np.bincount(z)[z]>.05*len(z)]
+elif c.get('long'): # what is left of the old trousers is tucked up inside the new ones
     q_=lab(tint(fF))-lab([c['shorts']])[0];m_=oV[fF][:,:,1].mean(1)>c.get('cuff',-.478);z=m_&(np.abs(q_[:,1:]).max(1)<9)&(np.abs(q_[:,0])<22);vi_=np.unique(fF[z]);h_=np.clip((oV[vi_,1]+.482)/.02,0,1)
     for S_,g_ in(('L',1),('R',-1)):
         a_=np.array(J['ankle'+S_]);w_=(oV[vi_,0]-(J['ankleL'][0]+J['ankleR'][0])/2)*g_>0;v_=vi_[w_];oV[v_]=np.where([[1,0,1]],a_+[0,0,.004]+(oV[v_]-a_-[0,0,.004])*(1-.34*h_[w_][:,None]),oV[v_])
+if c.get('no_cuff'):fF=fF[~((np.abs(lab(tint(fF))-lab([c['shorts']])[0])<[26,10,10]).all(1)&(oV[fF][:,:,1].mean(1)>-.485))]
 fW=np.where(oV[:,[0]]>(J['ankleL'][0]+J['ankleR'][0])/2,W1('foot_l',1),W1('foot_r',1))
-bF=R['F'][keep];pV=R['P'];gone=(pV[:,1]<an+.007)|(pV[:,1]>mth[1]+.002)|((pV[:,1]>chin+c.get('throat',.31 if c.get('beard') else .72)*d_)&(pV[:,2]>mth[2]-.48*d_))|(R['w'][:,N.index('head')]>.8);bF=bF[~gone[bF].any(1)]
-STREE=cKDTree(Pn)
-PC=[('head',*sub(hV,hF,hW),c.get('head_n',7400)),('shirt',*sub(S,sF_,sW),4200),('shorts',*sub(Pn,pF,pW),3600 if c.get('long') else 2300),('skin',*sub(pV,bF,R['w']),4300),('shoes',*sub(oV,fF,fW),1700)]
-SRC={'head':hF,'shoes':fF};CF={}
+bF=R['F'][keep];pV=R['P'];gone=(pV[:,1]<an+.007)|(pV[:,1]>mth[1]+.002)|((pV[:,1]>chin+c.get('throat',.31 if c.get('beard') else .72)*d_)&(pV[:,2]>mth[2]-.48*d_))|(R['w'][:,N.index('head')]>.8);gone&=~((R['w'][:,[j for j,x in enumerate(N) if x.split('_')[0] in('upperarm','lowerarm','hand','index','middle','ring','pinky','thumb')]].sum(1)>.5)&(pV[:,1]>an+.05));
+if KL:gone|=R['w'][:,[j for j,x in enumerate(N) if x.split('_')[0] in('pelvis','thigh','calf') or x=='spine_01']].sum(1)>.3 # the drawn trousers cover these whole
+if KL and c.get('pocket'): # fingers inside a pocket are not drawn
+    for e in 'lr':
+        if e=='r' and c['hello'].endswith('R'):continue
+        gone|=R['w'][:,[j for j,x in enumerate(N) if x.endswith('_'+e) and x.split('_')[0] in('index','middle','ring','pinky','thumb')]].sum(1)>.45
+bF=bF[~gone[bF].any(1)]
+STREE=cKDTree(Pn);PATCH=[]
+if KL:
+    u_=np.unique(fF);d,i=cKDTree(Pn).query(oV[u_],k=6);q=1/(d+.002);lw=(pW[i]*q[...,None]).sum(1)/q.sum(1,keepdims=True);t=np.clip((an+.030-oV[u_,1])/.03,0,1)[:,None];fW=fW.astype(float);fW[u_]=lw*(1-t)+fW[u_]*t
+    pF=pF[Pn[pF][:,:,1].min(1)>hem_-c.get('band',.095)]
+    # where the old hand covered the cloth there is a hole : closed with a fan in the trousers' colour
+    g_,rep=weld(oV,fF)[1],np.zeros(1);rep=np.zeros((g_.max()+1,3));rep[g_.ravel()]=oV[fF].reshape(-1,3);e_=np.concatenate([g_[:,[0,1]],g_[:,[1,2]],g_[:,[2,0]]]);kk=np.sort(e_,1)@np.array([g_.max()+1,1]);_,iv,ct_=np.unique(kk,return_inverse=True,return_counts=True);b_=e_[ct_[iv.ravel()]==1];_,cb=connected_components(coo_matrix((np.ones(len(b_)),(b_[:,0],b_[:,1])),shape=(len(rep),)*2),directed=False)
+    for k_ in np.unique(cb[b_[:,0]]):
+        q=b_[cb[b_[:,0]]==k_];p=rep[np.unique(q)]
+        if len(q)<4 or p[:,1].max()>hem_-.02 or p[:,1].min()<hem_-.22 or np.ptp(p,axis=0).max()>.13:continue
+        print('hole closed',len(q),p.mean(0).round(3));u2,i2=np.unique(q,return_inverse=True);i2=i2.reshape(-1,2);mc=p.mean(0);ot=(mc-Pn.mean(0))*[1,0,1];ot/=n3(ot);add=np.concatenate([mc+(rep[u2]-mc)*1.10,mc[None]])-ot*.0012;tr_=np.c_[i2[:,1],i2[:,0],np.full(len(i2),len(u2))]
+        if np.cross(add[tr_[:,1]]-add[tr_[:,0]],add[tr_[:,2]]-add[tr_[:,0]]).sum(0)@ot<0:tr_=tr_[:,::-1]
+        PATCH.append((add,tr_))
+PC=[('head',*sub(hV,hF,hW),c.get('head_n',7400)),('shirt',*sub(S,sF_,sW),4200),('shorts',*sub(Pn,pF,pW),700 if KL else 3600 if c.get('long') else 2300),('skin',*sub(pV,bF,R['w']),4300),('shoes',*sub(oV,fF,fW),4600 if KL else 1700)]
+if PATCH:pv=np.concatenate([a for a,_ in PATCH]);pf=np.concatenate([f+sum(len(a) for a,_ in PATCH[:i]) for i,(_,f) in enumerate(PATCH)]);PC.append(('patch',pv,pf,pW[cKDTree(Pn).query(pv)[1]],10**6))
+SRC={'head':hF,'shoes':fF};CF={'patch':lambda P_,N_:np.tile(np.array(c['shorts'],float)*1.04,(len(P_),1))}
 if c.get('extras'): # things held or worn, kept from the first model
     # the hand that holds something is kept whole and joined at the wrist
     m=oV[oF].mean(1);wR=np.array(J['wristR']);dR=wR-np.array(J['elbowR']);dR/=n3(dR);off=c.get('grip',-.006);bot=(part==1)&(((m-wR)@dR)>off)&(m[:,0]<-.045)&(m[:,2]>.07)&(m[:,1]>.17);SRC['held']=oF[bot];PC.append(('held',*sub(oV,oF[bot],W1('hand_r',len(oV))),2600));M_=36;th=np.arange(M_)*2*np.pi/M_
@@ -163,9 +195,11 @@ def colour(n,P,Nn):
     if n=='skin':col=BASE[n]*np.stack([1-(1-f)*.5,1-(1-f)*1.15,1-(1-f)*1.25],1)
     elif BASE[n].max()<90:col=BASE[n]*(1-(1-f)*1.6)[:,None]
     x,y=drawn(P);g=GATE[n];xi=np.clip(x,1,1021);yi=np.clip(y,1,1021);G=np.where(g>0,cv2.GaussianBlur(g.astype(np.float32),(0,0),2.2),0);w=pick(G,xi,yi);face=np.clip(((Nn@view)-.25)/.3,0,1);fi=own[yi.astype(int),xi.astype(int)];fd=np.where(fi>=0,dep[AF[np.maximum(fi,0)]].mean(1),-9);w=w*face*(np.abs(P@view-fd)<.02);w=np.clip((w-.35)/.45,0,1)
-    if n=='shirt' and c.get('mark'):x0_,y0_m,x1_,y1_=c['mark'];w=np.where((x>x0_)&(x<x1_)&(y>y0_m)&(y<y1_)&(fi>=0)&(face>0)&(np.abs(P@view-fd)<.03),1,w)
-    if n=='shorts' and c.get('stripe'):
+    if n=='shirt' and c.get('mark'):x0_,y0_m,x1_,y1_=c['mark'];w=np.where((x>x0_)&(x<x1_)&(y>y0_m)&(y<y1_)&(fi>=0)&(face>0)&(np.abs(P@view-fd)<.03)&(cv2.dilate((DL[...,2]>9).astype(np.uint8),np.ones((9,9)))[np.clip(yi,0,1023).astype(int),np.clip(xi,0,1023).astype(int)]==0),1,w)
+    if n=='shorts' and c.get('stripe') and not KL:
         d_s,i_s=STREE.query(P,k=4);a_=(STR[i_s]/(d_s+1e-4)).sum(1)/(1/(d_s+1e-4)).sum(1);a_=np.clip((a_-.4)/.2,0,1)[:,None];col=col*(1-a_)+np.array(c['stripe'],float)*a_;w=w*(1-a_[:,0])
+    if n=='shorts' and KL:w=w*np.clip((P[:,1]-hem_+.03)/.01,0,1)
+    if n=='skin' and c.get('plain_arms'):w=w*(P[:,1]>nb[1]-.03)
     if n=='skin':w=w*np.clip((nb[1]+(.004 if not c.get('tank') else .034)-P[:,1])/.012,0,1)
     return col*(1-w[:,None])+pick(DR,xi,yi)*w[:,None]
 # ---- shrink each piece on its own; an arm never learns from a leg
@@ -189,11 +223,19 @@ for i,q in enumerate(Q_):
     if q[0] in BASE:C[k]=colour(q[0],P[k],NN[k]);continue
     if q[0] in CF:C[k]=CF[q[0]](P[k],NN[k]);continue
     a,nn,cc=dense(SRC[q[0]],hV if q[0]=='head' else oV);t=cKDTree(np.c_[a,nn*.012]);d,j=t.query(np.c_[P[k],NN[k]*.012],k=4,workers=-1);w=1/(d+1e-4);x=(cc[j]*w[...,None]).sum(1)/w.sum(1,keepdims=True)
-    if q[0]=='shoes':l=lab(x);h=P[k][:,1];z=((np.abs(l[:,1]-SKL[1])<9)&(np.abs(l[:,2]-SKL[2])<11)&(l[:,0]>SKL[0]-25)&(h>an-.03))|(h>an-.004);x[z]=np.array(c['sock'],float)*(1-.07*(NN[k][z][:,[2]]<-.2))
+    if q[0]=='shoes' and not KL:l=lab(x);h=P[k][:,1];z=((np.abs(l[:,1]-SKL[1])<9)&(np.abs(l[:,2]-SKL[2])<11)&(l[:,0]>SKL[0]-25)&(h>an-.03))|(h>an-.004);x[z]=np.array(c['sock'],float)*(1-.07*(NN[k][z][:,[2]]<-.2))
     if q[0]=='shoes' and c.get('shoe'):h=P[k][:,1];z=(x.min(1)>140)&(h>-.5+c.get('sole',.02))&(h<an-.010);x[z]=np.array(c['shoe'],float)*(1-.12*(NN[k][z][:,[2]]<-.1))
     if q[0]=='head':
         l=lab(x);z=(P[k][:,1]<chin-.006)&(np.abs(l[:,1]-SKL[1])<11)&(l[:,0]>SKL[0]-30)&(l[:,2]>4) # what is left of its neck takes the body's skin
         x[z]=colour('skin',P[k][z],NN[k][z]) if z.sum() else x[z]
+        if c.get('tan'): # brown shade on the cheeks and neck, painted by the model, lifted to his skin tone away from the face front
+            l=lab(x);h=P[k];s_=np.clip((.80-NN[k][:,2])/.25,0,1)*np.clip((chin+c['tan']-h[:,1])/.02,0,1)*np.clip((l[:,0]-38)/12,0,1)*np.clip((l[:,2]-7)/5,0,1)*np.clip((SKL[0]-4-l[:,0])/8,0,1)
+            if s_.any():x=x*(1-.85*s_[:,None])+.85*s_[:,None]*colour('skin',P[k],NN[k])
+    if q[0]=='shoes' and KL and c.get('tidy'): # scraps of the old hand's outline left on the cloth
+        p=P[k];l,b0_=lab(x),lab([c['shorts']])[0];z=(p[:,1]>hem_-.135)&(p[:,0]<c['tidy'])&((l[:,0]>b0_[0]+14)|(l[:,0]<b0_[0]-12)|(l[:,1]>b0_[1]+7)|(l[:,2]>b0_[2]+12));y0=np.array(c['shorts'],float);x[z]=y0*1.02
+    if q[0]=='shoes' and KL and c.get('stripe'): # the side stripe, redrawn as one clean line
+        p,l=P[k],lab(x);xm=np.median(p[:,0]);z=(l[:,0]>42)&(p[:,1]>an+.045);s0=z&(p[:,0]>xm);x[z]=np.array(c['shorts'],float)
+        f_=np.polyfit(p[s0,1],p[s0,2],3);st=(np.abs(p[:,2]-np.polyval(f_,p[:,1]))<.0034)&(NN[k][:,0]>.15)&(p[:,0]>xm)&(p[:,1]>an+.035);x[st]=np.array(c['stripe'],float)*.94
     C[k]=x
 T[mk]=C;g=(~mk).astype(np.uint8);_,lb=cv2.distanceTransformWithLabels(g,cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL);lut=np.zeros((lb.max()+1,3),np.float32);lut[lb[mk]]=C;T=lut[lb].clip(0,255).astype(np.uint8)
 # ---- the skeleton the page already moves

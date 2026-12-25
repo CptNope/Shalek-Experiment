@@ -36,13 +36,14 @@ The options of `people/<number>.json`, which also work under `rig` in `parts/peo
 
 ## The core body
 
-Alex, Jim and Sonny use `core/corebody.py <number>` instead of steps 5 to 7. `core/people.py` holds each person's settings.
+Alex, Jim, Sonny and five people in long trousers (Sergio 10, Adam 12, Trent 13, Mark 24 and Tyler 31) use `core/corebody.py <number>` instead of steps 5 to 7. `core/people.py` holds each person's settings.
 
 - `core.py` and `pose.py` load the CC0 body and rig from [MPFB2](https://github.com/makehumancommunity/mpfb2) and stretch and bend them to the joints found in step 6.
 - The clothes are hollow TRELLIS.2 models made from pictures of the empty shirt and shorts. `dress.py` fits them in a plain A-pose, ties them to the body's bones and carries them into the drawing's pose.
 - Skin under cloth is removed, except inside collars and sleeves, where a turn or a wave would show the gap.
 - Every piece is shrunk and painted on its own, so colours cannot cross. The drawing only paints a piece where it shows that piece, in that piece's colour.
 - The head, hair and shoes come from the person's earlier model. Below the jaw, the core neck takes over.
+- People in long trousers stand still, so they keep the drawn trousers of their earlier model too (`keep_low`). The lower shirt is shaped to that waist, holes left by the old hands are closed, and fingers inside a pocket are left out.
 
 Karla also has a core version, on the `core-body` branch, but her current figure is closer to the drawing.
 
