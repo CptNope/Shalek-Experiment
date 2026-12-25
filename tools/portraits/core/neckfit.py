@@ -2,7 +2,7 @@
 
 1 the torn skin between jaw and collar is removed   2 the neck of the shared body, bent to the person's joints, goes in its place
 3 brown shade the model painted on the jaw and neck is lifted to the person's own skin tone   4 written as the page's small file"""
-import sys,io,struct,json,cv2,xatlas,numpy as np,fast_simplification as fs
+import os,sys,io,struct,json,cv2,xatlas,numpy as np,fast_simplification as fs
 from PIL import Image
 from scipy.spatial import cKDTree
 from scipy.sparse import coo_matrix
@@ -11,12 +11,18 @@ from pose import solve
 from dress import weld
 from u import raster,normals
 from people import NECK
+import touches
 n3=np.linalg.norm;n_=int(sys.argv[1]);c={**dict(sex='male',neck=1.16,tan=.05,head_n=7000,body_n=9900,depth=-.012,reach=.066),**NECK[n_]};OUT=sys.argv[2] if len(sys.argv)>2 else f'out/{n_}.bin';M='/home/claude/team/m/'
 lab=lambda C:cv2.cvtColor((np.asarray(C,np.float32).reshape(1,-1,3)/255),cv2.COLOR_RGB2LAB)[0]
 J=json.load(open(M+f't{n_:02d}_joints.json'));J.update(c.get('fix',{}));mid=lambda a,b:(np.array(J[a])+np.array(J[b]))/2
 def sub(V,F,*x):u,i=np.unique(F,return_inverse=True);return (V[u],i.reshape(-1,3),*[q[u] for q in x])
 def islands(F,n):return connected_components(coo_matrix((np.ones(len(F)*2),(np.r_[F[:,0],F[:,1]],np.r_[F[:,1],F[:,2]])),shape=(n,)*2),directed=False)[1]
 old=np.load(M+f't{n_:02d}_fit.npz');oV,oF,oU,oN,part=old['V'].astype(float),old['F'],old['UV'],old['N'],old['part'].astype(int);oT=np.array(Image.open(M+f't{n_:02d}_tex.png').convert('RGB'));s_=len(oT)
+YAW=0.
+if c.get('turned'): # a head turned to the side: work along the way it faces, and turn everything back at the end
+    e=np.array(J['earL'])-J['earR'];YAW=float(np.arctan2(-e[2],e[0]));print('turned',round(np.degrees(YAW)),end=' ')
+def spin(P,a):P=np.asarray(P,float);return np.stack([P[...,0]*np.cos(a)+P[...,2]*np.sin(a),P[...,1],-P[...,0]*np.sin(a)+P[...,2]*np.cos(a)],-1)
+if YAW:oV,oN=spin(oV,-YAW),spin(oN,-YAW);J={k:(spin(v,-YAW).tolist() if len(np.shape(v)) and len(v)==3 else v) for k,v in J.items()}
 tint=lambda F:(lambda u:oT[np.clip(((1-u[:,1])*s_).astype(int),0,s_-1),np.clip((u[:,0]*s_).astype(int),0,s_-1)].astype(float))(oU[F].mean(1)%1)
 eye=mid('eyeL','eyeR');mth=mid('mouthL','mouthR');ear=mid('earL','earR');d_=eye[1]-mth[1];chin=mth[1]-.86*d_
 C_=tint(oF);L_=lab(C_);m=oV[oF].mean(1)
@@ -56,16 +62,23 @@ if c.get('sink'): # below the hollow of the throat it slips under the clothes
     q=np.clip((a0[1]+.012-P[:,1])/.03,0,1)[:,None];P=P-normals(P,F)*q*c['sink']
 b_=ao*0+np.abs(ao)>2.0 # never further back than the nape was
 if b_.sum()>12:zb=np.percentile(p[z][b_][:,2],c.get('nape',30))+c.get('nudge',.003);b2=P[:,1]<LN(P[:,2])+.02;P[b2,2]=np.where(P[b2,2]<zb,zb+(P[b2,2]-zb)*.12,P[b2,2]);print('nape',round(zb,3),end=' ')
+m=oV[oF].mean(1);X=dict(oV=oV,oF=oF,hF=hF,bF=bF,hV=hV,C_=C_,L_=L_,m=m,base=base,axis=axis,chin=chin,SK=SK,SKL=SKL,LAB=lab,TINT=tint,c=c)
+def shadow(col,Nn):
+    L=np.array([-.45,.65,.62]);L/=n3(L);l=Nn@L;return col*(1-.10*(1/(1+np.exp((l-.02)*14)))-.06*(1/(1+np.exp((l+.45)*14))))[:,None]
+X['shadow']=shadow;ADD=touches.shape(n_,X);hF,bF=X['hF'],X['bF']
+if n_==37:
+    z=(L_[:,0]<45)&(part!=0)&(m[:,2]>.06)&(np.abs(m[:,0]-axis(m[:,1])[:,0])<.06)&(m[:,1]>.14)&(m[:,1]<base-.01);X['pend']=np.median(m[z],0) if z.sum()>5 else None;print('pendant',X['pend'],int(z.sum()))
 # ---- weights : from the live figure; the neck bends between chest and head
-d=open(f'/home/claude/shalek/src/people/{n_}.bin','rb').read();k=struct.unpack('<I',d[:4])[0];H=json.loads(d[4:4+k]);BN=[x[0] for x in H['bones']];PT=dict(H['parts']);g=lambda n,t,k0=4+k:np.frombuffer(d[k0+PT[n][0]:],t,PT[n][1])
+d=open(os.environ.get('BEFORE','/home/claude/shalek/src/people')+f'/{n_}.bin','rb').read();k=struct.unpack('<I',d[:4])[0];H=json.loads(d[4:4+k]);BN=[x[0] for x in H['bones']];PT=dict(H['parts']);g=lambda n,t,k0=4+k:np.frombuffer(d[k0+PT[n][0]:],t,PT[n][1])
 if H.get('neck'):raise SystemExit('this file already has the new neck: start from the earlier one')
-lV=g('p','<u2').reshape(-1,3)/65535*H['span']+H['lo'];lw=np.zeros((len(lV),len(BN)));np.add.at(lw,(np.arange(len(lV))[:,None],g('b','u1').reshape(-1,4)),g('w','u1').reshape(-1,4)/255);lt=cKDTree(lV)
+lV=g('p','<u2').reshape(-1,3)/65535*H['span']+H['lo'];lV=spin(lV,-YAW);lw=np.zeros((len(lV),len(BN)));np.add.at(lw,(np.arange(len(lV))[:,None],g('b','u1').reshape(-1,4)),g('w','u1').reshape(-1,4)/255);lt=cKDTree(lV)
 def tie(V):dd,i=lt.query(V,k=4);q=1/(dd+.0008);return (lw[i]*q[...,None]).sum(1)/q.sum(1,keepdims=True)
 nw=np.zeros((len(P),len(BN)));up=np.clip((P[:,1]-(chin-.030))/.05,0,1);up=up*up*(3-2*up);nw[:,BN.index('chest')]=1-up;nw[:,BN.index('head')]=up
 u_=np.unique(hF);hw=np.zeros((len(oV),len(BN)));hw[u_]=tie(oV[u_]);z=vs&~vb;hw[z]=0;hw[z,BN.index('head')]=1
 u_=np.unique(bF);bw=np.zeros((len(oV),len(BN)));bw[u_]=tie(oV[u_])
-PC=[('head',*sub(hV,hF,hw),c['head_n']),('body',*sub(oV,bF,bw),c['body_n']),('neck',*sub(P,nF,nw),1100)];SRC={'head':hF,'body':bF}
+PC=[('head',*sub(hV,hF,hw),c['head_n']),('body',*sub(oV,bF,bw),c['body_n']),('neck',*sub(P,nF,nw),1100)]+[(a[0],a[1],a[2],tie(a[1]),10**6) for a in ADD];CF={a[0]:a[4] for a in ADD};KEEP=set(CF);SRC={'head':hF,'body':bF}
 Q_=[]
+CNT={}
 for n,V,F_,W,k_ in PC:
     v,f=weld(V,F_);cV=np.unique(np.round(V,6),axis=0,return_inverse=True)[1].ravel()
     v2,f2=fs.simplify(v.astype(np.float32),f.astype(np.int32),target_count=k_,agg=3) if len(f)>k_ else (v,f);v2=v2.astype(float);dd,i=cKDTree(V).query(v2,k=3);q=1/(dd+1e-5);Q_.append((n,v2,f2.astype(int),(W[i]*q[...,None]).sum(1)/q.sum(1,keepdims=True),normals(v2,f2.astype(int))))
@@ -81,6 +94,7 @@ def tone(Nn):
     L=np.array([-.45,.65,.62]);L/=n3(L);l=Nn@L;f=1-.085*(1/(1+np.exp((l-.02)*14)))-.05*(1/(1+np.exp((l+.45)*14)));return SK*np.stack([1-(1-f)*.5,1-(1-f)*1.15,1-(1-f)*1.25],1)
 for i,q in enumerate(Q_):
     k=ow==i;p,nn_=PP[k],NN[k];s=tone(nn_)
+    if q[0] in CF:C[k]=CF[q[0]](p,nn_);continue
     if q[0]=='neck': # a soft shadow under the jaw
         sh=np.clip((p[:,1]-(chin-.030))/.030,0,1)*np.clip((nn_[:,2]-.45)/.4,0,1);C[k]=s*(1-sh[:,None]*np.array([.07,.12,.13])*c.get('shade',1));continue
     a,nn,cc=dense(SRC[q[0]],hV if q[0]=='head' else oV);tr=cKDTree(np.c_[a,nn*.012]);d2,j=tr.query(np.c_[p,nn_*.012],k=4,workers=-1);w=1/(d2+1e-4);x=(cc[j]*w[...,None]).sum(1)/w.sum(1,keepdims=True);l=lab(x);sl=(np.abs(l[:,1]-SKL[1])<11)&(l[:,2]>4)&(l[:,2]<SKL[2]+14)
@@ -92,10 +106,11 @@ for i,q in enumerate(Q_):
         r_=n3((p-axis(p[:,1]))[:,[0,2]],axis=1);s2=np.clip((p[:,1]-(top-.03))/.02,0,1)*np.clip((.10-r_)/.02,0,1)*sl*np.clip((l[:,0]-SKL[0]+36)/8,0,1);x=x*(1-s2[:,None])+s2[:,None]*s
     if c.get('keep_colour'): # hair or a jacket close to the skin's own colour: nothing is recoloured
         x=(cc[j]*w[...,None]).sum(1)/w.sum(1,keepdims=True)
-    C[k]=x
+    x=touches.paint(n_,X,q[0],p,nn_,x,l);C[k]=x
+V,Nn=spin(V,YAW),spin(Nn,YAW)
 T[mk]=C;gg=(~mk).astype(np.uint8);_,lb=cv2.distanceTransformWithLabels(gg,cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL);lut=np.zeros((lb.max()+1,3),np.float32);lut[lb[mk]]=C;T=lut[lb].clip(0,255).astype(np.uint8)
 # the inside of the collar is drawn too, so an open one never shows the background through it
-mf=V[vi[ff]].mean(1);z=(oo==1)&(mf[:,1]>base-.085)&(mf[:,1]<base+.045)&(n3((mf-axis(np.maximum(mf[:,1],base)))[:,[0,2]],axis=1)<c.get('lining',.10));if_=ff[z][:,::-1];u_,i_=np.unique(if_,return_inverse=True);nv=len(vi);VN=np.concatenate([Nn[vi],-Nn[vi][u_]]);vi=np.concatenate([vi,vi[u_]]);uv=np.concatenate([uv,uv[u_]]);ff=np.concatenate([ff,i_.reshape(-1,3)+nv])
+mf=spin(V[vi[ff]].mean(1),-YAW);z=(oo==1)&(mf[:,1]>base-.085)&(mf[:,1]<base+.045)&(n3((mf-axis(np.maximum(mf[:,1],base)))[:,[0,2]],axis=1)<c.get('lining',.10));if_=ff[z][:,::-1];u_,i_=np.unique(if_,return_inverse=True);nv=len(vi);VN=np.concatenate([Nn[vi],-Nn[vi][u_]]);vi=np.concatenate([vi,vi[u_]]);uv=np.concatenate([uv,uv[u_]]);ff=np.concatenate([ff,i_.reshape(-1,3)+nv])
 lo=np.minimum(V.min(0),H['lo'])-.001;span=float((np.maximum(V.max(0),np.array(H['lo'])+0)-lo).max())
 if 'ep' in H['parts']:ep=g('ep','<u2').reshape(-1,3)/65535*H['span']+H['lo'];lo=np.minimum(lo,ep.min(0)-.001);span=max(span,float((ep-lo).max()))
 span+=.002;bio=io.BytesIO();Image.fromarray(T).save(bio,'WEBP',quality=c.get('q',88),method=6);tp=np.argsort(-W,1)[:,:4];tw=np.take_along_axis(W,tp,1);tw/=tw.sum(1,keepdims=True)

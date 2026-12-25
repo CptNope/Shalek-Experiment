@@ -47,11 +47,13 @@ Alex, Jim, Sonny and five people in long trousers (Sergio 10, Adam 12, Trent 13,
 
 ### Only a new neck
 
-`core/neckfit.py <number>` is for people whose clothes, hair and hands already look right. It removes the torn skin between jaw and collar and fits the core body's neck, sized to the person's own. `NECK` in `core/people.py` holds the settings for the 25 people done this way.
+`core/neckfit.py <number>` is for people whose clothes, hair and hands already look right. It removes the torn skin between jaw and collar and fits the core body's neck, sized to the person's own. `NECK` in `core/people.py` holds the settings for the 27 figures done this way.
 
 - It reads bone weights from `src/people/<number>.bin` as it was before the new neck (commit `12d8bf0`), and stops if the file already has one.
 - `keep_colour` is for hair or a jacket close to skin colour. `nudge` moves the nape forward, inside the collar.
-- Jasmin (29), Karla (20) and the three sports versions keep their earlier necks.
+- `turned` is for a head that faces sideways. `core/touches.py` holds one-off repairs: Tammy's straps, Jeff's racket, Daniela's hair ends, and Tyler's shirt and pendant.
+- Set `BEFORE` to a folder with the earlier files to run it again.
+- Jasmin (29), Karla (20) and Bokai on his snowboard (35) keep their earlier necks.
 
 Karla also has a core version, on the `core-body` branch, but her current figure is closer to the drawing.
 
