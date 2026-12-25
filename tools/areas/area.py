@@ -9,7 +9,7 @@ from solids import Solids,pack
 from trees import balls,grow,solid
 from roads import underlay,smooth,fill
 from kit import Kit
-name,num=sys.argv[1],sys.argv[2];W_='/home/claude/areas/'+name+'/';G=importlib.import_module({'hq':'headquarters'}.get(name,name));opt=lambda k,d=None:getattr(G,k,d)
+name,num=sys.argv[1],sys.argv[2];W_='/home/claude/areas/'+name+'/';G=importlib.import_module({'hq':'headquarters','beach':'communal'}.get(name,name));opt=lambda k,d=None:getattr(G,k,d)
 art=cv2.cvtColor(cv2.imread(W_+'art.png'),cv2.COLOR_BGR2RGB);H,W=art.shape[:2];lab=cv2.cvtColor((art/255).astype(np.float32),cv2.COLOR_RGB2LAB)
 EL=np.radians(opt('EL',33));sin,cos=np.sin(EL),np.cos(EL);unit=16/W;LIFT=opt('HIGH',0);PAD=200
 flat=lambda P:(P-np.array([W/2,0,H/2/sin]))*unit                                   # drawing pixels in space -> the scene's units
@@ -19,27 +19,39 @@ if opt('LAND'):
     e=np.array(G.EDGE,float);g=np.stack([e[:,0],(e[:,1]+LIFT)/sin],1);d=np.gradient(g,axis=0);n=np.stack([-d[:,1],d[:,0]],1);n/=np.linalg.norm(n,axis=1,keepdims=True);n[0]=n[-1]=0;b=g+n*opt('SLOPE',34);b=[(x,z*sin) for x,z in b]
     S.prism(G.LAND,LIFT,0,b+[(u,v+LIFT) for u,v in G.LAND[len(e):]],lid='land')
 G.build(S);ownP=S.owner(raster,W,H,PAD);own=ownP[PAD:-PAD,PAD:-PAD];kind=np.array([f.kind for f in S.faces]);onland=(own>=0)&(kind[np.maximum(own,0)]=='land') if LIFT else np.zeros((H,W),bool)
-stands=(own>=0)&~onland;cells=json.load(open(W_+'cells.json'));cover=G.cover(art,lab) if opt('cover') else np.zeros((H,W),np.uint8)
+stands=(own>=0)&~onland;cover=G.cover(art,lab) if opt('cover') else np.zeros((H,W),np.uint8)
 issign=(own>=0)&(kind[np.maximum(own,0)]=='sign')
 # ---- leaves
-leaf=np.load(W_+'tm.npy').astype(np.uint8);inb=cv2.erode(stands.astype(np.uint8),np.ones((3,3)));k,lb,st,_=cv2.connectedComponentsWithStats(leaf)
+from round_cells import disc,circle,flat as flatcell
+if opt('BALLS'):
+    G.CELLS=[]
+    for c,n_,path,back,frm,speed,spikes in G.BALLS:
+        c=circle(art,*c);a,b=disc(art,*c);cv2.imwrite(W_+n_+'_body.png',a);cv2.imwrite(W_+n_+'_shine.png',b);G.CELLS.append((*c,n_,path,back,frm,speed,spikes));print(n_,c)
+cells={k:flatcell(art,v) for k,v in G.CREEP.items()} if opt('CREEP') else json.load(open(W_+'cells.json'))
+sm=cv2.cvtColor(cv2.bilateralFilter(art,7,30,7).astype(np.float32)/255,cv2.COLOR_RGB2LAB)
+kindof=G.leaves(art,sm,cover,stands) if opt('leaves') else np.load(W_+'tm.npy').astype(np.uint8);leaf=(kindof>0).astype(np.uint8);inb=cv2.erode(stands.astype(np.uint8),np.ones((3,3)));k,lb,st,_=cv2.connectedComponentsWithStats(leaf)
 for i in range(1,k):
     m=lb==i
     if (inb[m]>0).mean()>.93 and st[i,4]<1500 and st[i,3]<60:leaf[m]=0
-k,lb,st,_=cv2.connectedComponentsWithStats(leaf);TP=[];nb=0
+kindof[leaf==0]=0;lb=np.zeros((H,W),np.int32);st=[[0]*5];style=[None]
+for q in np.unique(kindof[kindof>0]):
+    n_,l,t,_=cv2.connectedComponentsWithStats((kindof==q).astype(np.uint8));lb[l>0]=l[l>0]+len(st)-1;st+=t[1:].tolist();style+=[opt('STYLE',{1:{}}).get(int(q),{})]*(n_-1)
+k=len(st);TP=[];nb=0
 for i in range(1,k):
     x,y,w,h,a=st[i];full=lb==i;big=min(w,h)>150;R=opt('ROUND',(34,46))
-    B=balls(full[y:y+h,x:x+w],cap=R[1] if big else R[0],small=11 if big else 6.5,cover=.95 if big else .9,most=90 if big else 26,open_top=bool(LIFT) and y==0);tall=120 if big and (x<20 or y+h>H-12 or x+w>W-12) else 74 if big else 46+.25*min(w,h)
-    B=[(u,v,r,e+LIFT) for u,v,r,e in grow(full,[(x+u,y+v,r) for u,v,r in B],sin,cos,tall)];nb+=len(B)
+    z=style[i];B=balls(full[y:y+h,x:x+w],cap=z.get('cap',R[1] if big else R[0]),small=z.get('small',11 if big else 6.5),cover=z.get('cover',.95 if big else .9),most=z.get('most',90 if big else 26),open_top=bool(LIFT) and y==0);tall=z['tall'] if 'tall' in z else 120 if big and (x<20 or y+h>H-12 or x+w>W-12) else 74 if big else 46+.25*min(w,h)
+    if z.get('fixed'):B=[(*q,q[2]*cos) for q in z['fixed']]
+    else:B=[(u,v,r,e+LIFT) for u,v,r,e in grow(full,[(x+u,y+v,r) for u,v,r in B],sin,cos,tall)];nb+=len(B)
     if B:P,N,T,F=solid(B,sin,cos);T=T.clip([x+1,y+1],[x+w-2,y+h-2]);TP.append((i,P,N,T,F))
 kit=Kit(sin,cos);EX=G.extras(kit) if opt('extras') else []
 print('trees',len(TP),'balls',nb,'triangles',sum(len(t[4]) for t in TP),'solids',len(S.faces),'small things',sum(len(x['C']) for x in EX))
 # ---- what stands on the ground, and the ground without it
 gone=(leaf>0)|stands|(cover>0)
-for c in G.CELLS:cv2.circle(q:=np.zeros((H,W),np.uint8),(c[0],c[1]),c[2]+5,1,-1);gone|=q>0
+for c in G.CELLS:cv2.circle(q:=np.zeros((H,W),np.uint8),(c[0],c[1]),round(c[2]*(1.3 if c[8:] and c[8] else 1))+5,1,-1);gone|=q>0
 for c in opt('CREEPERS',{}):x,y,w,h=cells[c]['box'];l=lab[y:y+h,x:x+w];m=((l[...,1]>9)&(l[...,2]<5)).astype(np.uint8);cv2.drawContours(m,[(np.array(cells[c]['outline'])-[x,y]).round().astype(np.int32)],-1,1,-1);gone[y:y+h,x:x+w]|=cv2.dilate(m,np.ones((13,13)))>0
 if opt('SIGN'):x0,y0,x1,y1=G.SIGN['box'];gone[y0-3:y1+4,x0-3:x1+4]=1;u,v=G.SIGN['foot'];gone[y1:v+9,u-9:u+10]=1
 gone=gone.astype(np.uint8)
+for q in opt('ERASE',[]):cv2.fillPoly(gone,[np.array(q,np.int32)],1)
 for x0,y0,x1,y1 in opt('SWEEP',[]):q=gone[y0:y1,x0:x1];q|=((lab[y0:y1,x0:x1,0]<76)|(lab[y0:y1,x0:x1,1]<-4)).astype(np.uint8)
 edge=((lab[...,0]<50)&(cv2.dilate(gone,np.ones((25,25)))>0)&(lab[...,1]<14)).astype(np.uint8) # the thin dark shadow drawn beside each leaf and wall goes with it
 gone=cv2.dilate(gone|cv2.morphologyEx(edge,cv2.MORPH_OPEN,np.ones((2,2))),cv2.getStructuringElement(2,(11,11)))
@@ -64,7 +76,7 @@ def pile(gen):
 if LIFT:
     ground=shade(ground,pile(cast(place(np.array(f.pts)),f.tris) for f in S.faces if f.kind!='land'),none)
     top=shade(top,pile(cast(place(np.array(f.pts)),f.tris,LIFT) for f in S.faces if f.kind!='land'),np.maximum(pile(cast(P,F,LIFT) for _,P,N,T,F in TP),pile(cast(x['P'].reshape(-1,3),np.arange(len(x['P'])*3).reshape(-1,3),LIFT) for x in EX if 'float' not in x)))
-else:ground=shade(ground,pile(cast(place(np.array(f.pts)),f.tris) for f in S.faces),pile(cast(P,F) for _,P,N,T,F in TP))
+else:ground=shade(ground,pile(cast(place(np.array(f.pts)),f.tris) for f in S.faces),pile([cast(P,F) for _,P,N,T,F in TP]+[cast(x['P'].reshape(-1,3),np.arange(len(x['P'])*3).reshape(-1,3)) for x in EX if 'float' not in x and 'quiet' not in x]))
 u8=lambda a:a.clip(0,255).astype(np.uint8);GW=opt('WIDE',2048);g=cv2.resize(u8(ground),(GW,round(GW*H/W)),interpolation=cv2.INTER_AREA)
 # ---- one sheet of paint: a patch for each visible face, then a patch for each tree
 patch=[];key={}
@@ -115,7 +127,7 @@ for i,f in enumerate(S.faces):
     else:
         away=f.kind=='back'
         if (n@cam<0)!=away:t=t[:,::-1];n=-n
-        if away:tw=S.faces[f.twin];q=np.array([a[:2] for a in tw.pts]);q=q[[3,2,1,0]] if len(q)==4 and len(p)==4 else np.repeat(q[:1]*.7+q.mean(0)[None]*.3,len(p),0);u=uv(('f',f.twin),q)
+        if away:tw=S.faces[f.twin];q=np.array([a[:2] for a in tw.pts]);q=q[[3,2,1,0]] if len(q)==4 and len(p)==4 else q[[1,0,2]] if len(q)==3 and len(p)==3 else np.repeat(q[:1]*.7+q.mean(0)[None]*.3,len(p),0);u=uv(('f',f.twin),q)
         else:u=uv(('f',i),p[:,:2])
     parts.append((flat(P),np.repeat(n[None],len(P),0),u,t))
 solidT=sum(len(p[3]) for p in parts)
@@ -137,7 +149,7 @@ for x in EX:
     if 'float' in x:P,N,u,f=thing(x);o=place(np.array([[*x['float'],0]],float));at0=flat(o)[0];model([((P-o)*unit,N,u,f)],float=dict(at=at0.round(5).tolist(),beat=x['beat'],sway=x['sway'],rise=x['rise']))
 # ---- file
 blob=b'';head=dict(size=[W,H],unit=round(unit,8),el=round(float(EL),5),thick=.55,soil=opt('SOIL','#c9a07f'),models=[],pictures=[],riders=[],crawlers=[])
-if opt('SEA'):head['water']=1
+if opt('SEA') or opt('WATER'):head['water']=opt('WATER',1)
 def raw(a):
     global blob
     while len(blob)%4:blob+=b'\0'
@@ -149,10 +161,10 @@ if LIFT: # the top of the land has a picture of its own
     P=place(p);t=np.array(f.tris);n=np.cross(P[t[0][1]]-P[t[0][0]],P[t[0][2]]-P[t[0][0]]);t=t if n[1]>0 else t[:,::-1]
     model([(flat(P),np.repeat([[0,1.,0]],len(P),0),np.stack([p[:,0]/x1,1-(p[:,1]-y0)/(y1-y0)],1),t)],map=len(pics));pics.append(webp(q,84));cv2.imwrite('/tmp/land.jpg',cv2.cvtColor(q,cv2.COLOR_RGB2BGR))
 for h,ps in models:head['models'].append({**h,**{k:raw(a) for k,a in ps.items()}})
-for u,v,r,n,path,back,frm,speed in G.CELLS:
+for u,v,r,n,path,back,frm,speed,*spikes in G.CELLS:
     if frm is None: # start where the drawing has it
         q=smooth(path)/[1,sin];l=np.r_[0,np.cumsum(np.linalg.norm(np.diff(q,axis=0),axis=1))];j=np.linalg.norm(q-[u,(v+r*cos)/sin],axis=1).argmin();frm=round(float(l[j]/l[-1]),4);frm=round(float(np.arccos(1-2*frm)/np.pi),4) if back else frm
-    head['riders'].append(dict(map=len(pics),r=round(r*unit,5),path=path,back=back,**{'from':frm},speed=speed));pics+=[webp(small(n+'_body.png'),88),webp(small(n+'_shine.png'),88)]
+    head['riders'].append(dict(map=len(pics),r=round(r*unit,5),path=path,back=back,**{'from':frm},speed=speed,**({'spikes':spikes[0]} if spikes and spikes[0] else {})));pics+=[webp(small(n+'_body.png'),88),webp(small(n+'_shine.png'),88)]
 for c,(side,beat) in opt('CREEPERS',{}).items():
     q=cells[c];x,y,w,h=q['box'];o_=np.array(q['outline']);m=np.zeros((h,w),np.uint8);cv2.fillPoly(m,[(o_-[x,y]).round().astype(np.int32)],1);dy=7+LIFT;head['crawlers'].append(dict(map=len(pics),outline=[[round(float(a),1),round(float(b)+dy,1)] for a,b in o_],at=[x+w/2,y+h/2+dy],box=[x,y+dy,w,h],side=side,beat=beat,high=round(8/cos*unit,4),lift=round(LIFT/cos*unit,5),roam=.06));pics.append(webp(spread(art[y:y+h,x:x+w],cv2.erode(m,np.ones((3,3)))),86))
 if opt('SIGN'):

@@ -6,6 +6,7 @@ Each scene is one file, `src/areas/<number>.bin`, fetched only when someone open
 | Place | File | Triangles | Draw calls | Size |
 |---|---|---|---|---|
 | Lab Headquarters | `0.bin` | 65,336 | about 20 | 1.3 MB |
+| Communal Space | `1.bin` | 40,948 | 16 | 0.9 MB |
 | Collaboration Hub | `2.bin` | 19,745 | 17 | 0.5 MB |
 
 ## How a scene is made
@@ -29,4 +30,12 @@ Step 7 reads `raster` from `tools/portraits/core/u.py`. Folder names at the top 
 - The planes and ducks ride on the water, and the page sways the drawn water slightly.
 - The drawing crops the top of the terminal's roof, so the missing part is a guess.
 
-No image or 3D generator was used for either place.
+## The Communal Space
+
+`communal.py` holds its measurements, and `area.py beach 1` builds it. Its leaves are found in `communal.py` too.
+
+- The palms, parasols, stools, railings, ski lift and snowy pines come from `kit.py`. The lift hangs without pylons, as drawn.
+- The spiky orange cell is a ball with knobs added by the page.
+- Only the blue parts of the ground sway.
+
+No image or 3D generator was used for any of the three places.

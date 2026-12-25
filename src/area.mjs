@@ -34,7 +34,7 @@ export async function makeArea(buffer){
  lamp.position.set(-6,9,5);world.add(sky,lamp)
  const flat=o=>{const m=keep(new T.MeshBasicMaterial(o));m.userData.own=m.color.clone();plain.push(m);return m},ground=flat({map:maps[0]})
  if(head.water)ground.onBeforeCompile=s=>{ // the drawn water sways a little; everything on it is separate
-  s.uniforms.clock=clock;s.fragmentShader='uniform float clock;\n'+s.fragmentShader.replace('#include <map_fragment>','vec2 sway=vMapUv+.0011*vec2(sin(vMapUv.y*95.+clock*1.1)+.6*sin(vMapUv.x*60.-clock*.8),sin(vMapUv.x*80.+clock*.9));diffuseColor*=texture2D(map,sway);')
+  s.uniforms.clock=clock;s.fragmentShader='uniform float clock;\n'+s.fragmentShader.replace('#include <map_fragment>','vec2 sway=vMapUv+.0011*vec2(sin(vMapUv.y*95.+clock*1.1)+.6*sin(vMapUv.x*60.-clock*.8),sin(vMapUv.x*80.+clock*.9));'+(head.water>1?'vec4 still=texture2D(map,vMapUv);diffuseColor*=mix(still,texture2D(map,sway),smoothstep(.06,.16,still.b-still.r));':'diffuseColor*=texture2D(map,sway);'))
  }
  const land=new T.Mesh(keep(new T.PlaneGeometry(wide,deep)),ground);land.rotation.x=-PI/2;world.add(land)
  // The cut edge of the ground, in the colours of soil.
@@ -60,6 +60,11 @@ export async function makeArea(buffer){
   body.scale.setScalar(r.r);shine.scale.setScalar(r.r*1.012);under.scale.setScalar(r.r*.86);under.position.set(r.r*.16,.012-r.r,r.r*.1)
   g.add(under,body,shine);world.add(g);path.place(d,was);was.y=r.r;g.position.copy(was)
   body.quaternion.setFromAxisAngle(V(1,0,0),-head.el)
+  if(r.spikes){ // some cells carry little knobs all round
+   const knob=keep(new T.ConeGeometry(.085,.34,7)),mesh=keep(new T.InstancedMesh(knob,keep(new T.MeshLambertMaterial({color:r.spikes})),22)),to=new T.Object3D
+   for(let i=0;i<22;i++){const y=1-(i+.5)/11,a=i*2.399963,s=Math.sqrt(1-y*y);to.position.set(cos(a)*s,y,sin(a)*s).multiplyScalar(1.12);to.quaternion.setFromUnitVectors(up,to.position.clone().normalize());to.updateMatrix();mesh.setMatrixAt(i,to.matrix)}
+   body.add(mesh)
+  }
   moving.push((dt,t,view)=>{
    d+=r.speed*dt;path.place(d,spot);spot.y=r.r;step.subVectors(spot,was)
    const far=step.length()
