@@ -5,7 +5,7 @@ Each scene is one file, `src/areas/<number>.bin`, fetched only when someone open
 
 | Place | File | Triangles | Draw calls | Size |
 |---|---|---|---|---|
-| Lab Headquarters | `0.bin` | 65,326 | about 20 | 1.3 MB |
+| Lab Headquarters | `0.bin` | 65,336 | about 20 | 1.3 MB |
 
 ## How a scene is made
 
