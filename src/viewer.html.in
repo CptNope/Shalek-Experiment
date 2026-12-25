@@ -36,6 +36,8 @@ article{bottom:calc(var(--pad) + 68px);left:var(--pad);width:318px;padding:24px}
 article button{position:absolute;right:10px;top:10px}
 article b{color:#46748e;font-size:12px}h1{margin:12px 0 8px;font-size:23px;line-height:1.18;letter-spacing:-.7px}p{line-height:1.55;color:#4b6171;margin:8px 0 17px}a{display:inline-flex;gap:6px;font-weight:800;text-decoration:none;align-items:center;color:#026992}a:hover{text-decoration:underline}
 #speed{position:fixed;z-index:9;left:50%;top:calc(var(--pad) + 58px);line-height:1.45;transform:translateX(-50%);background:#0b2f4be0;color:#fff;border-radius:14px;padding:6px 14px;font-size:11.5px;text-align:center;width:max-content;max-width:calc(100vw - 24px);pointer-events:none;font-variant-numeric:tabular-nums}
+#toMap{padding:0 17px;font-weight:800}.inPlace :is(#follow,#swap,#compare,#logo){display:none!important}
+#veil{position:fixed;inset:0;background:#dcebea;opacity:0;pointer-events:none;transition:opacity .22s}#veil.on{opacity:1}@media(prefers-reduced-motion:reduce){#veil{transition:none}}
 #preview{position:fixed;inset:-24px;background:#3986b0 url(data:image/webp;base64,PREVIEW) center/cover;filter:blur(7px);pointer-events:none;transition:opacity .6s}#preview.gone{opacity:0}
 [hidden]{display:none!important}
 @media(max-width:760px){.row{gap:6px}#help span{display:none}button{min-width:39px;height:39px}#logo b{font-size:17px}#logo{gap:5px;height:39px}small{font-size:8px;letter-spacing:1.05px}#logo svg{width:32px;height:35px}#explore{padding:0 12px}#explore span,#explore svg:last-child{display:none}.pin{min-width:29px;height:29px;font-size:14px}.pin:after{height:11px}.pin:before{margin-top:9px}article{bottom:72px;width:calc(100vw - 36px);padding:15px 20px}h1{font-size:19px;margin:6px 0}p{font-size:13px;margin:5px 0 8px}}
@@ -152,7 +154,7 @@ footer{bottom:clamp(16px,2.5vh,27px)}@media(min-width:761px) and (max-height:640
 @media(max-height:400px) and (min-width:680px){#pairLabels{top:14px;left:32%;right:38%;gap:14px;white-space:nowrap}}
 @media(max-width:350px){#matchDrawing span{display:none}.teamHint{font-size:11px}}
 </style></head><body>
-<canvas id="world" aria-label="Interactive 3D island map. Drag to rotate, use the wheel or pinch to zoom, or select a numbered location."></canvas><div id="preview"></div><output id="speed" hidden></output><div id="shade"></div>
+<canvas id="world" aria-label="Interactive 3D island map. Drag to rotate, use the wheel or pinch to zoom, or select a numbered location."></canvas><div id="preview"></div><output id="speed" hidden></output><div id="veil"></div><div id="shade"></div>
 <div id="art">
  <img id="ribbon" src="data:image/webp;base64,ORIGINALBANNER" alt="From Cells to Systems">
  <svg id="script" viewBox="-1000 -600 2000 1200" role="img" aria-label="Cancers, Homeostasis, Infectious Diseases, Autoimmune and Inflammatory Diseases">
@@ -168,7 +170,7 @@ footer{bottom:clamp(16px,2.5vh,27px)}@media(min-width:761px) and (max-height:640
  <text font-size="43"><textPath href="#immune" startOffset="50%">Autoimmune &amp; Inflammatory Diseases</textPath></text>
  </svg>
 </div><div id="pins"></div>
-<header><div class="row"><button id="follow"></button><button id="compare" title="Compare with original (C)" aria-label="Compare with original"><svg viewBox="0 0 24 24"><path d="M12 2v20M9 5H3v14h6m6-14h6v14h-6M3 15l4-4 2 2m6-1 2-2 4 4"/></svg><span>Compare</span></button><button id="swap" hidden aria-label="Switch dragons" title="Switch dragons"><svg viewBox="0 0 24 24"><path d="M3 7h17l-4-4m5 14H4l4 4"/></svg></button></div><h1 style="margin:0"><button id="logo" aria-label="Shalek Lab overview"><img alt="Shalek Lab" src="data:image/svg+xml;base64,ORIGINALLOGO"></button></h1>
+<header><div class="row"><button id="toMap" hidden></button><button id="follow"></button><button id="compare" title="Compare with original (C)" aria-label="Compare with original"><svg viewBox="0 0 24 24"><path d="M12 2v20M9 5H3v14h6m6-14h6v14h-6M3 15l4-4 2 2m6-1 2-2 4 4"/></svg><span>Compare</span></button><button id="swap" hidden aria-label="Switch dragons" title="Switch dragons"><svg viewBox="0 0 24 24"><path d="M3 7h17l-4-4m5 14H4l4 4"/></svg></button></div><h1 style="margin:0"><button id="logo" aria-label="Shalek Lab overview"><img alt="Shalek Lab" src="data:image/svg+xml;base64,ORIGINALLOGO"></button></h1>
 <div class="row"><button id="sound"></button><button id="light"></button><button id="explore" aria-expanded="false" aria-label="Explore map"><svg viewBox="0 0 24 24"><path d="m2 5 6-2 8 3 6-2v15l-6 2-8-3-6 2zM8 3v15m8-12v15"/></svg><span>Explore map</span><svg viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></svg></button></div></header>
 <nav hidden id="menu" aria-label="Locations"></nav>
 <article id="info" hidden aria-live="polite"><button id="close"></button><b></b><h1></h1><p></p><a target="_blank" rel="noopener"></a><button id="people"><span><svg viewBox="0 0 24 24"><circle cx="9" cy="7" r="3"/><path d="M3 20v-2a6 6 0 0 1 12 0v2M15 4a3 3 0 0 1 0 6m2 3q4 1 4 7"/></svg>People in 3D <em></em></span><svg viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></svg></button></article>

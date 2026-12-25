@@ -7,6 +7,7 @@ import shade from './shade.json'
 import {figure} from './portrait-body.mjs'
 import {campus,pads} from './buildings.mjs'
 import * as landmark from './landmarks.mjs'
+import {makeArea} from './area.mjs'
 import * as T from 'three'
 const $=s=>document.getElementById(s), V=(...a)=>new T.Vector3(...a), C=c=>new T.Color(c)
 const {sin,cos,PI,abs,exp,hypot,pow,max,min,sqrt}=Math, tau=PI*2
@@ -2425,13 +2426,39 @@ function fly(id){
 $('follow').onclick=()=>fly(following<0?0:-1)
 $('swap').onclick=()=>fly(1-following)
 followUI()
+// Places drawn in detail on the lab's site. Each opens as its own scene after the map flies there.
+const areaFiles=AREAFILES
+let place=null,placeAt=-1,placeAsk=0
+const veil=(on,then)=>{const v=$('veil');v.classList.toggle('on',on);if(then)setTimeout(then,matchMedia('(prefers-reduced-motion: reduce)').matches?0:240)}
+function leavePlace(){placeAsk++;if(place){place.dispose();place=null;gfx.renderLists.dispose()}placeAt=-1;veil(false);dirty=true;shadowTime=-1e9;document.body.classList.remove('inPlace');$('toMap').hidden=true}
+async function openPlace(i){
+ const url=areaFiles[i],ask=++placeAsk;if(!url)return
+ const since=performance.now()
+ try{
+  const bytes=url.startsWith('data:')?Uint8Array.from(atob(url.slice(url.indexOf(',')+1)),c=>c.charCodeAt(0)).buffer:await fetch(url).then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()})
+  const next=await makeArea(bytes)
+  await new Promise(done=>setTimeout(done,max(0,850-(performance.now()-since)))) // the map finishes flying in first
+  if(ask!==placeAsk){next.dispose();return}
+  veil(true,async()=>{
+   if(ask!==placeAsk){next.dispose();return}
+   if(gfx.compileAsync)await gfx.compileAsync(next.world,next.camera).catch(()=>{})
+   if(ask!==placeAsk){next.dispose();return}
+   place?.dispose();place=next;placeAt=i;dirty=true;document.body.classList.add('inPlace');$('toMap').hidden=false;requestAnimationFrame(()=>requestAnimationFrame(()=>veil(false)))
+  })
+ }catch(e){console.warn('The detailed view could not load, so the map stays.',e)}
+}
+// The part of the screen under the information card, so the place sits in what is left.
+const cardRoom=()=>info.hidden?[0,0]:W>760?[info.offsetLeft+info.offsetWidth,0]:[0,H-info.offsetTop]
 function reset(){
+ if(place||placeAsk)leavePlace()
  following=-1;followUI();
  dirty=true;
  sel=-1;showMenu(false);markers();info.hidden=true
  az=tau*Math.round(yaw/tau)+(portrait?PI/2:0);el=portrait?1.015:.72;magnify=1;focus.set(portrait?-.9:0,portrait?1.08:1.94,portrait?1.95:0)
 }
 function visit(i){
+ if(i===placeAt)return
+ if(i!==sel){if(place)leavePlace();openPlace(i)}
  team.greet(i,time)
  following=-1;followUI();dirty=true;sel=i;showMenu(false);markers()
  const [label,x,y,z,desc,link,url]=locations[i]
@@ -2453,9 +2480,10 @@ function resize(){if(study>=0){framePair();return}
 }
 onresize=resize;resize()
 $('logo').onclick=reset
+$('toMap').innerHTML=icon('M15 5l-7 7 7 7')+'<span>Back to map</span>';$('toMap').onclick=reset
 btn('close','Back to overview','M6 6l12 12M6 18 18 6',reset)
-btn('reset','Reset view','M3 10a9 9 0 1 1 2 8M3 4v6h6',reset)
-function changeZoom(f){magnify=max(.72,min(max(7,span/2.15),magnify*f))}
+btn('reset','Reset view','M3 10a9 9 0 1 1 2 8M3 4v6h6',()=>{if(place){place.home();dirty=true}else reset()})
+function changeZoom(f){if(place){place.goal.zoom=max(.8,min(6,place.goal.zoom*f));dirty=true;return}magnify=max(.72,min(max(7,span/2.15),magnify*f))}
 btn('plus','Zoom in','M5 12h14M12 5v14',()=>changeZoom(1.28))
 btn('minus','Zoom out','M5 12h14',()=>changeZoom(.78))
 function full(){btn('full',document.fullscreenElement?'Exit fullscreen':'Fullscreen',document.fullscreenElement?'M9 3v6H3m12-6v6h6M3 15h6v6m6 0v-6h6':'M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5',()=>document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen())}
@@ -2585,7 +2613,7 @@ $('posePlay').onclick=()=>{
  $('posePlay').ariaLabel=$('play').ariaLabel
 }
 function hitTest(x,y){
- if(study>=0||selectedPerson||following>=0||zoom<1.36)return
+ if(place||study>=0||selectedPerson||following>=0||zoom<1.36)return
  let best=1,hit
  for(const actor of team.all){
   const pos=actor.root.position.clone().add(V(0,actor.height*1.08,0)).project(cam)
@@ -2610,6 +2638,10 @@ const linked=team.all.find(a=>location.hash==='#portrait-'+a.id)||team.all.find(
 if(linked){visit(0);portraitOf(linked)}
 let touches=new Map,dist=0
 const gap=()=>{const [a,b]=touches.values();return hypot(a.clientX-b.clientX,a.clientY-b.clientY)}
+function slidePlace(x,y){
+ const g=place.goal,s=(place.camera.right-place.camera.left)/W,c=cos(g.yaw),n=sin(g.yaw),d=y*s/sin(g.pitch)
+ g.x=max(-place.size[0]/2,min(place.size[0]/2,g.x-c*x*s-n*d));g.z=max(-place.size[1]/2,min(place.size[1]/2,g.z+n*x*s-c*d))
+}
 canvas.onpointerdown=e=>{pressAt=!touches.size&&e.button===0?{x:e.clientX,y:e.clientY}:null;canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,e);if(touches.size===2)dist=gap()}
 canvas.onpointermove=e=>{
  const a=touches.get(e.pointerId)
@@ -2626,8 +2658,14 @@ canvas.onpointermove=e=>{
   touches.set(e.pointerId,e);dirty=true;return
  }
  touches.set(e.pointerId,e)
- if(touches.size===2){let d=gap();if(d&&dist)changeZoom(d/dist);dist=d;return}
+ if(touches.size===2){let d=gap();if(d&&dist)changeZoom(d/dist);dist=d;if(place)slidePlace((e.clientX-a.clientX)/2,(e.clientY-a.clientY)/2);return}
  const x=e.clientX-a.clientX,y=e.clientY-a.clientY
+ if(place){
+  const g=place.goal;dirty=true
+  if(e.shiftKey||e.buttons===2)slidePlace(x,y)
+  else{g.yaw=max(-1.15,min(1.15,g.yaw-x*.006));g.pitch=max(.3,min(1.3,g.pitch+y*.005))}
+  return
+ }
  if(e.shiftKey||e.buttons===2){
  let s=span/W/zoom;focus.x-=s*(cos(az)*x+sin(az)*y/sin(el));focus.z+=s*(sin(az)*x-cos(az)*y/sin(el));focus.clamp(V(-17,-1,-12),V(17,4,12))
  }else{az-=x*.007;el=max(.29,min(1.37,el+y*.005))}
@@ -2657,9 +2695,14 @@ onkeydown=e=>{
    else if(e.key===' '){e.preventDefault();$('play').click()}
    return
  }
+ if(place&&/^[cdt]$/i.test(e.key))return
  if(e.key.toLowerCase()==='c'){ $('compare').click();return }
  if(e.key.toLowerCase()==='d')fly(following===1?-1:following+1)
  if(e.key==='Escape')menu.hidden?reset():showMenu(false)
+ if(place&&e.key.startsWith('Arrow')){
+  const g=place.goal,[a,b]={ArrowRight:[-.2,0],ArrowLeft:[.2,0],ArrowUp:[0,.1],ArrowDown:[0,-.1]}[e.key]
+  g.yaw=max(-1.15,min(1.15,g.yaw+a));g.pitch=max(.3,min(1.3,g.pitch+b));dirty=true;return
+ }
  if(e.key==='ArrowRight')az-=.24
  if(e.key==='ArrowLeft')az+=.24
  if(e.key==='ArrowUp')el=min(1.37,el+.11)
@@ -2750,7 +2793,7 @@ function frame(now){
  requestAnimationFrame(frame)
  if(contextLost||clock.early(now))return
  const ms=clock.tick(now,paused),dt=clock.step;time=clock.time
- if(!steady&&!paused&&warm){const moved=pace.look(selectedPerson?'portrait':zoom>1.75?'close':'whole');if(pace.sample(ms)||moved)applyPace()}
+ if(!steady&&!paused&&warm){const moved=pace.look(selectedPerson?'portrait':place?'place':zoom>1.75?'close':'whole');if(pace.sample(ms)||moved)applyPace()}
  if(meter.on)readSpeed(now,ms)
  if(posing!==!!selectedPerson){posing=!posing;gfx.setPixelRatio(density());gfx.setSize(W,H);dirty=true}
  if(selectedPerson){
@@ -2763,6 +2806,13 @@ function frame(now){
   gfx.shadowMap.needsUpdate=true
   $('profiles').style.setProperty('--crop',Math.min(1,portraitZoom*2.5).toFixed(3))
   renderPlate(width,team.studio,team.camera)
+  return
+ }
+ if(place){
+  if(paused&&!dirty&&place.still()&&abs(Number(night)-light)<.002)return
+  dirty=false;light+=(Number(night)-light)*ease(3,dt);uniforms.dark.value=light
+  gfx.shadowMap.needsUpdate=false
+  renderPlate(place.step(dt,time,ease(8.2,dt),W,H,cardRoom(),light),place.world,place.camera)
   return
  }
  // Nothing is moving: slower devices use the spare time for one sharp frame, then rest.
