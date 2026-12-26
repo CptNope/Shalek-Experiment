@@ -28,6 +28,9 @@ def shape(n,s):
             rr=np.array([np.percentile(r[np.abs(a_-(np.where(a<-1.5,a+2*np.pi,a)))<.16],88) if (np.abs(a_-(np.where(a<-1.5,a+2*np.pi,a)))<.16).sum()>3 else np.nan for a_ in A]);ok=~np.isnan(rr);rr=np.interp(A,A[ok],rr[ok])
             for _ in range(3):rr=np.convolve(np.pad(rr,1,'edge'),[.25,.5,.25],'valid')
             rr=rr+.0035;y=c[0]+np.sin(A)*rr;h_=np.cos(A)*rr;h_[A<.42]=np.minimum(h_[A<.42],np.interp(.42,A,h_));h_[A>2.75]=np.maximum(h_[A>2.75],np.interp(2.75,A,h_));path=np.c_[xs(y),y,c[1]+h_];path=path[y>.148];add.append(('strap',*ribbon(path,np.tile([1.,.25,0],(len(path),1)),.0125,.0032),'body',flat((233,194,150),s)))
+    if n==22: # one leash all the way to the dog, instead of an end hanging in the air
+        F=s['bF'];m=oV[F].mean(1);L=s['LAB'](s['TINT'](F));s['bF']=F[~((m[:,1]<-.024)&(m[:,1]>-.14)&(m[:,2]>.050)&(m[:,0]<.045)&(L[:,0]<56))]
+        d=oV[np.unique(s['bF'])];z=(np.hypot(d[:,0]+.070,d[:,2]-.100)<.014)&(d[:,1]<-.2);e=np.array([-.070,d[z][:,1].max()-.002,.100]);a=np.array([.040,-.016,.106]);k=np.array([.010,e[1]+.020,.128]);u=np.linspace(0,1,20)[:,None];path=(1-u)**2*a+2*u*(1-u)*k+u*u*e;print('leash to',e.round(3));V_,F_=ribbon(path,np.tile([1.,0,.3],(20,1)),.0052,.0040);add.append(('leash',V_,F_,'body',flat((106,60,70),s),np.tile(u[:,0],4)))
     if n==14: # the back of the bob ends in one clean line
         u=np.unique(s['hF']);v=hV[u];z=v[:,2]<s['c'].get('trim_z',-.030);yl=np.percentile(v[z][:,1],1)+s['c'].get('trim',.024);cl=z&(v[:,1]<yl);t=np.clip((s['c'].get('trim_z',-.030)-v[:,2])/.02,0,1);hV[u[cl],1]=(v[:,1]+(yl-v[:,1])*t)[cl];F=s['hF'];y=hV[F][:,:,1];s['hF']=F[~((np.ptp(y,axis=1)<1e-6)&(hV[F][:,:,2].max(1)<s['c'].get('trim_z',-.030)))];print('trim',round(yl,3),int(cl.sum()))
     if n==34: # an open racket with a whole rim and strings, in place of a green sheet

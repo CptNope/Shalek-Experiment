@@ -17,7 +17,7 @@ Each scene is one file, `src/areas/<number>.bin`, fetched only when someone open
 1. The drawing is read with one fixed viewpoint, 33 degrees above the ground. From there the 3D scene lines up with the drawing.
 2. `headquarters.py` lists the buildings. A roof is fully visible from above, so its outline, moved down by the building's height, is the footprint.
 3. `solids.py` turns those into solid shapes. Each face is painted from the drawing where the drawing shows it. Hidden parts are filled from the same face, and walls that face away borrow the paint of the matching wall in front, so the backs are a guess.
-4. `leaves_hq.py` picks out the trees by colour. `trees.py` fills each outline with leafy balls, painted with the drawing.
+4. `leaves_hq.py` picks out the trees by colour. `trees.py` fills each outline with balls, melts the ones that touch into one leafy crown, and paints it with the drawing. It needs `scikit-image` and `fast-simplification`.
 5. `cells_hq.py` separates each round cell's body from its shine, so the body rolls while the light stays still. The flat purple cells are cut out and given thickness.
 6. `roads.py` lays the ground back where things stood on it, then redraws the roads underneath.
 7. `area.py hq 0` puts it together, with soft shadows painted into the ground, so the page draws none.

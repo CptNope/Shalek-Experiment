@@ -76,7 +76,7 @@ def tie(V):dd,i=lt.query(V,k=4);q=1/(dd+.0008);return (lw[i]*q[...,None]).sum(1)
 nw=np.zeros((len(P),len(BN)));up=np.clip((P[:,1]-(chin-.030))/.05,0,1);up=up*up*(3-2*up);nw[:,BN.index('chest')]=1-up;nw[:,BN.index('head')]=up
 u_=np.unique(hF);hw=np.zeros((len(oV),len(BN)));hw[u_]=tie(oV[u_]);z=vs&~vb;hw[z]=0;hw[z,BN.index('head')]=1
 u_=np.unique(bF);bw=np.zeros((len(oV),len(BN)));bw[u_]=tie(oV[u_])
-PC=[('head',*sub(hV,hF,hw),c['head_n']),('body',*sub(oV,bF,bw),c['body_n']),('neck',*sub(P,nF,nw),1100)]+[(a[0],a[1],a[2],tie(a[1]),10**6) for a in ADD];CF={a[0]:a[4] for a in ADD};KEEP=set(CF);SRC={'head':hF,'body':bF}
+PC=[('head',*sub(hV,hF,hw),c['head_n']),('body',*sub(oV,bF,bw),c['body_n']),('neck',*sub(P,nF,nw),1100)]+[(a[0],a[1],a[2],tie(a[1]) if len(a)<6 else (lambda q:q[a[5].argmin()]*(1-a[5][:,None])+q[a[5].argmax()]*a[5][:,None])(tie(a[1])),10**6) for a in ADD];CF={a[0]:a[4] for a in ADD};KEEP=set(CF);SRC={'head':hF,'body':bF}
 Q_=[]
 CNT={}
 for n,V,F_,W,k_ in PC:
