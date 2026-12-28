@@ -1,4 +1,5 @@
 import {makeTeam} from './team.mjs'
+import {keepStillShadows} from './still-shadows.mjs'
 import {cetacean, sealRoute, fishRoute, rayRoute, turtleRoute, turtleBeat, swimPose} from './marine-motion.mjs'
 import {makePace,levels} from './pace.mjs'
 import {makeClock,ease} from './clock.mjs'
@@ -458,7 +459,10 @@ function enlist(){
   if(parts.length<2)continue
   const {material,castShadow,receiveShadow}=parts[0],shared=[...tinted.values()].includes(material)
   let nv=0,ni=0;for(const {geometry:g} of parts){nv+=g.attributes.position.count;ni+=g.index.count}
-  const paint=shared?material.clone():material
+  // A paint also used outside this set gets its own copy, or three.js would switch its program back and forth every frame.
+  let elsewhere=false;scene.traverse(o=>{if(o.isMesh&&o.material===material&&!parts.includes(o))elsewhere=true})
+  const own=!shared&&elsewhere&&material.isMeshLambertMaterial,paint=shared||own?material.clone():material
+  if(own){paint.onBeforeCompile=material.onBeforeCompile;paint.customProgramCacheKey=material.customProgramCacheKey;if(material.emissive)paint.emissive=material.emissive}
   if(shared){if(material.emissive)paint.emissive=material.emissive;if(paint.isMeshLambertMaterial)bindSurface(paint)}
   const mesh=new T.BatchedMesh(parts.length,nv,ni,paint)
   mesh.frustumCulled=false;mesh.sortObjects=false;mesh.castShadow=castShadow;mesh.receiveShadow=receiveShadow
@@ -652,7 +656,7 @@ void main(){
  c*=mix(vec3(1.),vec3(.133,.295,.51),dark);
 
  gl_FragColor=sRGBTransferEOTF(vec4(c,1.));}`}))
-ocean.rotation.x=-PI/2;scene.add(ocean)
+ocean.rotation.x=-PI/2;ocean.renderOrder=1;scene.add(ocean) // after the islands, so water behind them is never painted
 // Mottled sand, volcanic rock and the blue cellular tissue on the west coast.
 const groundTools=`  float randAt(vec2 p){vec3 p3=fract(vec3(p.xyx)*.1031);p3+=dot(p3,p3.yzx+33.33);return fract((p3.x+p3.y)*p3.z);}
   float brush(vec2 p){
@@ -2779,7 +2783,7 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden)clock.resu
 canvas.addEventListener('webglcontextlost',e=>{e.preventDefault();contextLost=true})
 canvas.addEventListener('webglcontextrestored',()=>{
  contextLost=false;warm=false;dirty=true;shadowTime=-1e9
- sheet.dispose();sheet.samples=0;sun.shadow.mapSize.set(1024,1024)
+ sheet.dispose();sheet.samples=0;shadows.forget();sun.shadow.mapSize.set(1024,1024)
  gfx.shadowMap.enabled=true;gfx.shadowMap.type=T.PCFSoftShadowMap
 })
 addEventListener("resize",()=>dirty=true)
@@ -2856,7 +2860,7 @@ function frame(now){
  // People keep moving every frame up close; from far away slower devices refresh them less often.
  // Lighter modes refresh a few people each frame instead of everyone at once,
  // so the work is even and no single frame is held up.
- const small=zoom<1.75&&min(W,H)<520&&(handheld||pace.level>0),every=crisp||steady?0:small?120:zoom>1.75?[handheld?30:0,30,33,50,60][pace.level]:[handheld?60:0,60,80,110,140][pace.level]
+ const small=zoom<1.75&&min(W,H)<520&&(handheld||pace.level>0),every=crisp||steady?0:small?120:zoom>1.75?[handheld?30:0,30,33,50,60][pace.level]:[handheld?60:33,60,80,110,140][pace.level]
  team.draw(time,null,aim,w*2,max(1,H/W/.66),{tiny:(small||pace.level>=4)&&!crisp,shadows:pace.now.shadow<1e4,share:every?ms/every:1})
  scene.updateMatrixWorld()
  for(const {mesh,parts} of crews){
@@ -2898,6 +2902,7 @@ function frame(now){
  gfx.shadowMap.autoUpdate=false;gfx.shadowMap.needsUpdate=shadowTime<-1e8||now-shadowTime>(steady&&software?128:pace.now.shadow);if(gfx.shadowMap.needsUpdate)shadowTime=now;groundNear.value=!pace.level&&canvas.width/(2*w)>75;renderPlate(2*w)
 }
 settle();thin();if(pace.level)applyPace()
+const shadows=keepStillShadows(gfx,scene,sun,()=>pace.now.shadow<1e4&&!location.hash.includes('allshadows'))
 scene.traverse(o=>{ // skip shadows a pixel or two wide, and small ones cast on open water
  if(!o.isMesh||o.isInstancedMesh||!o.castShadow)return
  o.geometry.computeBoundingSphere()
@@ -2920,10 +2925,10 @@ enlist()
 // Lighter modes paint the ground and the coastline once, then reuse the pictures.
 let savedGround=false,savedCoast=false
 function savePaint(){
- if(savedGround&&(savedCoast||!pace.level))return
+ if(savedGround&&savedCoast)return
  const was=gfx.getRenderTarget(),quad=new T.Mesh(new T.PlaneGeometry(2,2)),stage=new T.Scene();quad.frustumCulled=false;stage.add(quad)
- const print=(w,h,fragmentShader,values)=>{
-  const target=new T.WebGLRenderTarget(w,h,{depthBuffer:false,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
+ const print=(w,h,fragmentShader,values,type=T.UnsignedByteType)=>{
+  const target=new T.WebGLRenderTarget(w,h,{type,depthBuffer:false,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter})
   target.texture.wrapS=target.texture.wrapT=T.ClampToEdgeWrapping
   quad.material=new T.ShaderMaterial({uniforms:values,depthTest:false,depthWrite:false,blending:T.NoBlending,fragmentShader,
    vertexShader:'varying vec2 at;void main(){at=position.xy;gl_Position=vec4(position.xy,0.,1.);}'})
@@ -2936,9 +2941,10 @@ function savePaint(){
   mat.userData.saved={ground,plot,freshGround:groundNear};mat.defines={...mat.defines,SAVED:'',...(pace.level?{}:{FINE:''})};mat.needsUpdate=true
  })
  savedGround=true
- // The best quality keeps drawing the shoreline afresh, so its foam stays crisp.
- if(pace.level&&!savedCoast){savedCoast=true;uniforms.coastMap.value=print(1024,768,`varying vec2 at;uniform sampler2D outline;uniform vec4 isles[9],sea;
-  void main(){vec2 p=sea.xy+at*sea.zw;${coastLoop} gl_FragColor=vec4((dist+1.)*.25,nearest==0.?1.:0.,0.,1.);}`,uniforms)
+ // How far every point is from the shore. In full precision the foam stays crisp up close.
+ const fine=!pace.level&&gl.getExtension('EXT_color_buffer_float')
+ if((pace.level||fine)&&!savedCoast){savedCoast=true;uniforms.coastMap.value=print(fine?2048:1024,fine?1536:768,`varying vec2 at;uniform sampler2D outline;uniform vec4 isles[9],sea;
+  void main(){vec2 p=sea.xy+at*sea.zw;${coastLoop} gl_FragColor=vec4((dist+1.)*.25,nearest==0.?1.:0.,0.,1.);}`,uniforms,fine?T.HalfFloatType:T.UnsignedByteType)
  ocean.material.defines={SAVED:''};ocean.material.needsUpdate=true}
  gfx.setRenderTarget(was)
 }
