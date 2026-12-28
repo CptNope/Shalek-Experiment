@@ -17,6 +17,7 @@ export function makePace({start=0,best=0,limit=31,quick=19.5,window=750,settle=4
  const views={}
  let view=views.whole=fresh(),clock=0,total=0,count=0,skip=settle,slow=0,fast=0
  const rest=()=>{skip=settle;total=count=slow=fast=0}
+ let nap=0
  return {
   get level(){return view.level},
   get now(){return levels[view.level]},
@@ -27,8 +28,13 @@ export function makePace({start=0,best=0,limit=31,quick=19.5,window=750,settle=4
    const changed=next.level!==view.level;view=next;rest();return changed
   },
   // Feed the time between frames in milliseconds. Returns true when detail changes.
-  sample(ms){
+  // `front` is false while another window has the visitor's attention.
+  sample(ms,front=true){
    if(ms>2500||ms<=0){rest();return false} // tab switch or stall
+   // Behind another window, browsers draw about once a second to save power.
+   // Frames that arrive on that beat say nothing about the device.
+   if(!front&&ms>940){nap++;rest();return false}
+   if(nap){nap=0;rest();return false} // back in front: the first frame is still a late one
    clock+=ms
    if(skip>0){skip-=ms;return false}
    total+=ms;count++

@@ -17,6 +17,12 @@ test('one long pause, such as a tab switch, does not lower detail', () => {
   for (let i = 0; i < 100; i++) { pace.sample(9000); run(pace, 16, 60) }
   assert.equal(pace.level, 0)
 })
+test('a window left behind another one keeps full detail', () => {
+  const pace = makePace(); run(pace, 16.7, 300)
+  for (let i = 0; i < 300; i++) assert.equal(pace.sample(i % 3 ? 1000 : 1017, false), false)
+  pace.sample(430); run(pace, 16.7, 300); assert.equal(pace.level, 0)
+  run(pace, 1000, 60); assert.ok(pace.level > 0) // in front, a frame a second is a slow device
+})
 test('very slow and fairly slow devices settle after a similar wait', () => {
   const wait = ms => { const pace = makePace(); let t = 0; while (pace.level < levels.length - 1) { pace.sample(ms); t += ms } return t / 1000 }
   for (const ms of [40, 100, 250, 400]) assert.ok(wait(ms) > 5 && wait(ms) < 14, ms + ' ms took ' + wait(ms) + ' s')

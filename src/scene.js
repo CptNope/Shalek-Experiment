@@ -1,5 +1,5 @@
 import {makeTeam} from './team.mjs'
-import {cetacean, sealRoute, fishRoute, rayRoute, swimPose} from './marine-motion.mjs'
+import {cetacean, sealRoute, fishRoute, rayRoute, turtleRoute, turtleBeat, swimPose} from './marine-motion.mjs'
 import {makePace,levels} from './pace.mjs'
 import {makeClock,ease} from './clock.mjs'
 import {lighter,triangles} from './lighter.mjs'
@@ -1967,9 +1967,8 @@ function ripple(x,z,r){
   update.push(t=>arm.rotation.z=.097*sin(j+t*2.1))
  }
 }
-function turtle(x,z,phase){
- const g=group();g.rotation.y=2.42
- const fins=[]
+for(let i=0;i<5;i++){
+ const at=turtleRoute(i),g=group(),fins=[]
  batch(g,()=>{
   orb(0,.038,0,.269,.169,.332,0x487752)
   for(let j=0;j<6;j++)rock(.143*cos(j*tau/6),.131,.174*sin(j*tau/6),.105,.054,.108,0x91aa58)
@@ -1977,12 +1976,19 @@ function turtle(x,z,phase){
   orb(0,.033,.393,.118,.114,.173,0x62a574)
   for(let k of [-1,1])for(let d of [-1,1]){
    let fin=group(k*.187,.03,d*.137);fins.push(fin)
-   batch(fin,()=>rock(k*.103,0,.051*d,.192,.046,.072,0x63a376));pack(fin)
+   batch(fin,()=>rock(k*(d>0?.142:.088),0,d>0?-.012:-.05,d>0?.232:.142,.04,d>0?.081:.074,0x63a376));pack(fin)
   }
  });pack(g)
- update.push(t=>{let u=t*.39+phase;g.position.set(x+.58*sin(u),.016+.012*cos(t),z+.478*cos(u));fins.forEach((f,j)=>f.rotation.y=.77*sin(t*2.04+phase+j*PI))})
+ // The front flippers row back together, then lift forward for the next stroke. The back pair trails and steers.
+ update.push(t=>{
+  const p=swimPose(at,t),beat=turtleBeat(i,t),pull=sin(beat),reach=cos(beat)
+  swim(g,p,.4*p.pitch-.035*reach,0)
+  fins.forEach((f,j)=>{
+   const side=j<2?-1:1,front=j%2
+   f.rotation.set(0,side*(front?.3+.52*pull:.62+.11*reach)+(front?0:p.bank),side*(front?.06-.3*reach:-.05))
+  })
+ })
 }
-for(let [x,z,p] of [[-3.1,-7.42,.32],[-2.5,-8.2,1.61],[-4.17,-7.8,.32],[8.47,3.43,2],[9.12,3.28,.52]])turtle(x,z,p)
 // Rays undulate as a loose group behind the northern islands.
 for(let i=0;i<4;i++){
  const at=rayRoute(i),g=group(),wings=[]
@@ -2797,7 +2803,7 @@ function frame(now){
  requestAnimationFrame(frame)
  if(contextLost||clock.early(now))return
  const ms=clock.tick(now,paused),dt=clock.step;time=clock.time
- if(!steady&&!paused&&warm){const moved=pace.look(selectedPerson?'portrait':place?'place':zoom>1.75?'close':'whole');if(pace.sample(ms)||moved)applyPace()}
+ if(!steady&&!paused&&warm){const moved=pace.look(selectedPerson?'portrait':place?'place':zoom>1.75?'close':'whole');if(pace.sample(ms,ms<940||document.hasFocus())||moved)applyPace()}
  if(meter.on)readSpeed(now,ms)
  if(posing!==!!selectedPerson){posing=!posing;gfx.setPixelRatio(density());gfx.setSize(W,H);dirty=true}
  if(selectedPerson){

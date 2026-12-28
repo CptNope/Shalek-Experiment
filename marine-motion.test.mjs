@@ -1,13 +1,14 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cetacean, fishRoute, rayRoute, sealRoute, swimPose } from './src/marine-motion.mjs'
+import { cetacean, fishRoute, rayRoute, sealRoute, swimPose, turtleRoute } from './src/marine-motion.mjs'
 
 for (const [name, count, route, spacing] of [
   ['orcas', 2, i => cetacean(true, i).at, 2],
   ['dolphins', 2, i => cetacean(false, i).at, 1.5],
   ['seals', 2, sealRoute, 1.2],
   ['fish', 13, fishRoute, .3],
-  ['rays', 4, rayRoute, .95]
+  ['rays', 4, rayRoute, .95],
+  ['turtles', 5, turtleRoute, 1.2]
 ]) {
   test(name + ' face forward and maintain spacing through turns', () => {
     const paths = Array.from({length: count}, (_, i) => route(i))
@@ -27,3 +28,9 @@ for (const [name, count, route, spacing] of [
     }
   })
 }
+test('the turtles by the pier and the dolphins keep out of each other\'s way', () => {
+  for (let t = 0; t < 900; t += .1) for (const i of [3, 4]) for (const j of [0, 1]) {
+    const a = turtleRoute(i)(t), b = cetacean(false, j).at(t)
+    assert.ok(Math.hypot(a.x - b.x, a.z - b.z) > 1, 'too close at ' + t)
+  }
+})

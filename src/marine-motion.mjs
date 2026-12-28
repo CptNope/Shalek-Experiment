@@ -29,7 +29,7 @@ export function cetacean(orca, i) {
   const period = orca ? 14.8 : 9.8
   const path = orca
     ? circuit(18.98, 1.39, 2.58, 1.62, 2.52, period, -.25 - 1.685*i)
-    : circuit(10.95, 6.29, 2.03, 1.15, -2.46, period, -.18 - 1.885*i)
+    : circuit(11.7, 6.0, 1.8, 1.15, -2.46, period, -.18 - 1.885*i)
   const cycle = period / (orca ? 2 : 3)
   const at = t => {
     const a = turn * (t / cycle - .079 - .273*i)
@@ -63,4 +63,15 @@ export function fishRoute(i) {
 const reef = circuit(-4.47, -11.41, 2.36, 1.359, -.78, 21.6, .28)
 export function rayRoute(i) {
   return t => reef(t - 2.64*i, (i%2 ? -.327 : .29), .012 + .017*sin(t*1.63+i))
+}
+
+// Turtles paddle in loose file, three in the northern channel and two by the
+// pier. Each stroke carries them forward, then they glide until the next.
+const channel = circuit(-4.15, -7.1, 1.42, .95, 2.9, 29, .4)
+const bay = circuit(8.3, 4.4, .95, .7, -.35, 20, 1.1)
+export const turtleBeat = (i, t) => 2.05*t + 1.9*i
+export function turtleRoute(i) {
+  const near = i < 3, path = near ? channel : bay, lag = near ? 29/3*i : 10*(i-3)
+  return t => path(t - lag + 1.1*sin(i*2.1) + .15*sin(turtleBeat(i, t)),
+                   .13*sin(i*2.4 + 1) + .07*sin(t*.23 + i), .016 + .014*sin(t*.9 + i))
 }
