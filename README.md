@@ -30,7 +30,7 @@ On an Android phone, the full map and close-ups run at 60 frames per second at f
 
 ## People on the islands
 
-The six locations have 16, 16, 10, 11, 12 and 11 placements respectively. The models interpret the team illustrations from the [original interactive map](https://shaleklab.com/) with hand-built Three.js geometry, including a runner, two snowboarding variants and companion animals. The placement coordinates are adapted to the 3D landscape. Alex Shalek appears at headquarters and the pier, as on the homepage. Everyone on the map comes from the homepage illustration. The same people stand in the six detailed places, where tapping someone opens their portrait.
+The six locations have 16, 16, 10, 11, 12 and 11 placements respectively. The models interpret the team illustrations from the [original interactive map](https://shaleklab.com/) with light copies of the 3D portraits, including a runner, two snowboarding variants and companion animals. The placement coordinates are adapted to the 3D landscape. Alex Shalek appears at headquarters and the pier, as on the homepage. Everyone on the map comes from the homepage illustration. The same people stand in the six detailed places, where tapping someone opens their portrait.
 
 People greet you when you visit a location or open a portrait. In between they wave now and then, shift their weight and turn to talk to the person beside them. Wind moves the trees and the flag, the tissue swells slowly and bright pulses run down the lava.
 

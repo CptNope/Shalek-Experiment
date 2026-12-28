@@ -2,6 +2,7 @@ import {hairForms, hairGeometry, styleHair} from './portrait-hair.mjs'
 import {portraitPose,marks,gestures} from './portrait-poses.mjs'
 import { shapeNames, figureGeometry } from './figure-forms.mjs'
 import {lighter,triangles} from './lighter.mjs'
+import {makeTownsfolk} from './crowd.mjs'
 import * as T from 'three'
 import placements from './placements.json' with { type: 'json' }
 
@@ -510,9 +511,9 @@ function makePerson([id,x,z,y,facing],zone,slot){
   const cycle=portrait?13:31,turn=((time+id*7.3+slot*2.9)%cycle+cycle)%cycle
   return Math.max(envelope(time-self.helloAt,2.9),envelope(turn-cycle+3.4,2.9))
  }
- function animate(time,portrait){
-  const a=time*(1.68+.17*cos(id*4))+id*1.81+slot*.6
-  const beat=time*8.31+zone, breath=sin(a), gesture=.5+.5*sin(.81*a)
+ // Where this person is on the map, which way they face and how they lean.
+ function stand(time,portrait){
+  const a=time*(1.68+.17*cos(id*4))+id*1.81+slot*.6,breath=sin(a)
   root.position.set(x,y,z)
   root.rotation.set(0,portrait?facing:facing-style.angle*.61,0)
   root.scale.setScalar(height)
@@ -530,6 +531,11 @@ function makePerson([id,x,z,y,facing],zone,slot){
    root.position.set(-.79+2.49*v+.114*sin(5*v)+u*(1.39+.21*cos(7*v)),.49+.85*(snowY-.49)+.013,-1.26-3.56*v+.393*u)
    root.rotation.set(.102+.062*breath,facing+.11*breath,.15+.103*sin(a*.78),'YXZ')
   }
+ }
+ function animate(time,portrait){
+  const a=time*(1.68+.17*cos(id*4))+id*1.81+slot*.6
+  const beat=time*8.31+zone, breath=sin(a), gesture=.5+.5*sin(.81*a)
+  stand(time,portrait)
   const glance=glanceAt(time+id),still=!run&&!board&&pose!=='point'
   const weight=still?.023*Math.tanh(2.1*sin(.37*a+identity)):0
   const low={knee:.891,cross:.906,ankle:.904,bend:.912,kick:.923}
@@ -667,7 +673,7 @@ function makePerson([id,x,z,y,facing],zone,slot){
   for(const f of motions)f(time+id)
   root.updateMatrixWorld(true)
  }
- return Object.assign(self,{id,name,zone,slot,x,y,z,height,facing,angle:style.angle,still:!run&&!board,free,arms,root,head,pieces,animate})
+ return Object.assign(self,{id,name,zone,slot,x,y,z,height,facing,angle:style.angle,still:!run&&!board,free,arms,root,head,pieces,animate,stand})
 }
 
 
@@ -853,7 +859,7 @@ export function makeTeam(scene,paper=null){
  const stature={22:1.911,35:1.364,36:1.775}
  // On the map, each person keeps the same slots until the set on screen changes,
  // so a frame can refresh just a `share` of them.
- let cast='',cursor=0
+ let cast='',cursor=0,folk=null,waiting=false
  const write=(actor,i)=>{
   const [mesh,at,p]=actor.slots[i]
   matrix.multiplyMatrices(p.g.matrixWorld,p.m);mesh.setMatrixAt(at,matrix);mesh.instanceMatrix.needsUpdate=true
@@ -882,6 +888,18 @@ export function makeTeam(scene,paper=null){
    }
    for(const mesh of Object.values(large)){mesh.visible=mesh.count>0;mesh.instanceMatrix.needsUpdate=true;if(mesh.instanceColor)mesh.instanceColor.needsUpdate=true}
    cast='' // poses are shared with the map, so start it afresh afterwards
+   return
+  }
+  if(folk||waiting){
+   // The finished people, or nobody for the moment it takes them to arrive.
+   for(const mesh of Object.values(map))mesh.visible=false
+   if(!folk){for(const actor of all)actor.stand(time,false);runShade.visible=false;return}
+   const seen=all.filter(a=>Math.hypot(focus.x-a.x,focus.z-a.z)<=width*.6*tall+1.6),n=Math.ceil(seen.length*Math.min(1,share))
+   const pose=a=>{if(a.posed===time)return;a.stand(time,false);folk.pose(a,time);a.posed=time}
+   for(let k=0;k<n;k++)pose(seen[cursor++%seen.length])
+   for(const a of seen)if(!(time-a.posed<.25&&time>=a.posed))pose(a) // whoever just came into view
+   folk.mesh.castShadow=shadows&&width<=19 // painted footprints stand in for shadows from afar
+   runShade.visible=true;runShade.position.copy(all.find(a=>a.id===37).root.position).y+=.006
    return
   }
   const shown=[];let key=(width>19)+'/'+tiny+'/'
@@ -954,5 +972,11 @@ export function makeTeam(scene,paper=null){
   if(options.map){m.emissiveMap=options.map;m.emissive.set(0x7a7672)}
   m.customProgramCacheKey=()=>'figure'+!!options.map;return m
  }
- return {groups,all,greet,draw,studio,camera,poseCamera,figurePaint}
+ // Replace the simple built-in figures with the finished people; they stay only if the file fails.
+ async function arrive(file){
+  waiting=true
+  try{const f=await makeTownsfolk(await file,all,figurePaint,stature);for(const a of all)a.posed=-1;scene.add(f.mesh);folk=f}
+  finally{waiting=false;cast='';runShade.visible=true}
+ }
+ return {arrive,groups,all,greet,draw,studio,camera,poseCamera,figurePaint}
 }

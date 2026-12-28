@@ -78,3 +78,64 @@ export async function makeCrowd(buffer,{size:[wide,deep],unit,el}){
   dispose(){geo.dispose();map.dispose();cloth.dispose();round.dispose();dark.dispose();under.dispose();skeleton.dispose()}
  }
 }
+
+// The same people on the islands, lighter still. `all` lists everyone standing on the map; those
+// drawn in two places share one shape. The whole team is again one mesh and one skeleton.
+export async function makeTownsfolk(buffer,all,paint,tall){
+ const {head,parts}=openCrowd(buffer),kinds={},folk=new Map,bones=[],inverses=[]
+ let from=0,start=0,points=0,corners=0
+ for(const k of head.people){
+  let end=start;while(end<parts.i.length&&parts.i[end]<from+k.count)end++
+  kinds[k.id]={...k,from,index:parts.i.subarray(start,end)};from+=k.count;start=end
+ }
+ for(const a of all){points+=kinds[a.id].count;corners+=kinds[a.id].index.length}
+ const p=new Float32Array(points*3),n=new Int8Array(points*3),u=new Uint16Array(points*2),b=new Uint16Array(points*4),w=new Uint8Array(points*4),index=new (points>65535?Uint32Array:Uint16Array)(corners)
+ let at=0,to=0
+ for(const a of all){
+  const k=kinds[a.id],first=bones.length,own={},rest={},list=[],root=new T.Group()
+  n.set(parts.n.subarray(k.from*3,(k.from+k.count)*3),at*3);u.set(parts.u.subarray(k.from*2,(k.from+k.count)*2),at*2)
+  for(let i=0;i<k.count;i++){
+   for(let c=0;c<3;c++)p[(at+i)*3+c]=k.lo[c]+parts.p[(k.from+i)*3+c]/65535*k.span
+   for(let c=0;c<2;c++){b[(at+i)*4+c]=first+parts.b[(k.from+i)*2+c];w[(at+i)*4+c]=parts.w[(k.from+i)*2+c]}
+  }
+  for(const i of k.index)index[to++]=i-k.from+at
+  at+=k.count
+  for(const [name,parent,x,y,z,tx,ty,tz] of k.bones){
+   const o=new T.Bone(),up=k.bones[parent];o.position.set(x-(up?.[2]||0),y-(up?.[3]||0),z-(up?.[4]||0));(up?list[parent]:root).add(o)
+   list.push(o);own[name]=o;rest[name]={at:V(x,y,z),to:V(tx-x,ty-y,tz-z)};inverses.push(new T.Matrix4().makeTranslation(-x,-y,-z))
+  }
+  bones.push(...list)
+  const l=rest.upperL.at,r=rest.upperR.at
+  folk.set(a,{root,list,first,own,move:motion(own,rest,k.hello),run:k.hello==='run',ride:k.hello==='ride',lean:Math.atan2(r.z-l.z,l.x-r.x),view:k.view,high:a.height*(tall[a.id]||1.845)})
+ }
+ const geo=new T.BufferGeometry()
+ geo.setAttribute('position',new T.BufferAttribute(p,3));geo.setAttribute('normal',new T.BufferAttribute(n,3,true));geo.setAttribute('uv',new T.BufferAttribute(u,2,true))
+ geo.setAttribute('skinIndex',new T.BufferAttribute(b,4));geo.setAttribute('skinWeight',new T.BufferAttribute(w,4,true));geo.setIndex(new T.BufferAttribute(index,1))
+ const map=new T.Texture(await createImageBitmap(new Blob([parts.t],{type:'image/webp'}),{imageOrientation:'flipY'}));map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;map.needsUpdate=true
+ const cloth=paint({map});cloth.emissive.multiplyScalar(.3)
+ const mesh=new T.SkinnedMesh(geo,cloth),skeleton=new T.Skeleton(bones,inverses);mesh.bind(skeleton,new T.Matrix4());mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true
+ skeleton.computeBoneTexture()
+ skeleton.update=()=>{} // only the people who moved are worked out, in pose()
+ const joint=new T.Matrix4()
+ return {
+  mesh,triangles:corners/3,
+  // `a.root` already stands where the person is on the map.
+  pose(a,t){
+   const f=folk.get(a),{root,own}=f,beat=a.id*7.3+a.slot*2.9
+   root.position.copy(a.root.position);root.position.y+=f.high/2;root.scale.setScalar(f.high)
+   if(f.ride)root.rotation.copy(a.root.rotation),root.rotation.y+=a.id===36?-.8:-.35
+   else root.rotation.set(0,f.run?a.root.rotation.y-f.lean:a.facing,0)
+   // A greeting on request, and one now and then.
+   const now=t-a.helloAt,idle=((t+beat)%31+31)%31-24
+   f.move(t+beat,now>=0&&now<3.6?now:idle)
+   own.head.rotateX(f.run||f.ride?-.12:-.25)
+   if(a.talk&&!f.run&&!f.ride){ // neighbours take turns to look at each other
+    const turn=((t+a.talk.beat)%11+11)%11,ease=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)},look=ease(turn/.7)*ease((6.2-turn)/.7)
+    own.head.rotateY(a.talk.yaw*.7*look);own.chest.rotateY(a.talk.yaw*.16*look)
+   }
+   root.updateMatrixWorld(true)
+   f.list.forEach((o,i)=>joint.multiplyMatrices(o.matrixWorld,inverses[f.first+i]).toArray(skeleton.boneMatrices,(f.first+i)*16))
+   skeleton.boneTexture.needsUpdate=true
+  }
+ }
+}

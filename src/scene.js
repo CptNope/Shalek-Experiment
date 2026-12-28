@@ -2429,6 +2429,7 @@ followUI()
 // Places drawn in detail on the lab's site. Each opens as its own scene after the map flies there.
 const areaFiles=AREAFILES,crowdFiles=CROWDFILES
 const fetchFile=async url=>url.startsWith('data:')?Uint8Array.from(atob(url.slice(url.indexOf(',')+1)),c=>c.charCodeAt(0)).buffer:fetch(url).then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()})
+if(crowdFiles.map)team.arrive(fetchFile(crowdFiles.map)).then(()=>{dirty=true},e=>{console.warn('The team on the map could not load, so simple figures stand in.',e);dirty=true})
 let place=null,placeAt=-1,placeAsk=0
 const veil=(on,then)=>{const v=$('veil');v.classList.toggle('on',on);if(then)setTimeout(then,matchMedia('(prefers-reduced-motion: reduce)').matches?0:240)}
 function leavePlace(){placeAsk++;if(place){place.dispose();place=null;gfx.renderLists.dispose()}placeAt=-1;veil(false);dirty=true;shadowTime=-1e9;document.body.classList.remove('inPlace');$('toMap').hidden=true}
@@ -2529,14 +2530,15 @@ function setPortraitZoom(value){
 $('faceZoom').onclick=()=>setPortraitZoom(portraitTarget<.5?1:0)
 // Figures made from the drawings, fetched the first time each person is opened.
 const figures=FIGURES
+const awaitFigure=()=>$('profiles').classList.toggle('waiting',!!selectedPerson?.loading)
 async function fetchFigure(actor){
  const url=figures[actor.id];if(!url||actor.asked)return
- actor.asked=true;actor.loading=time+3
+ actor.asked=true;actor.loading=Infinity // the stage stays empty until the portrait arrives
  try{
   const bytes=url.startsWith('data:')?Uint8Array.from(atob(url.slice(url.indexOf(',')+1)),c=>c.charCodeAt(0)).buffer:await fetch(url).then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()})
   actor.figure=await figure(bytes,team.figurePaint);actor.helloAt=time+.45
- }catch(e){console.warn('Portrait of '+actor.name+' could not load, so the map figure stands in.',e)}
- actor.loading=0;dirty=true
+ }catch(e){console.warn('Portrait of '+actor.name+' could not load, so a simple figure stands in.',e);actor.asked=false}
+ actor.loading=0;dirty=true;awaitFigure()
 }
 const level=actor=>actor.id===35?.42:.087
 function portraitOf(actor){
@@ -2546,7 +2548,7 @@ function portraitOf(actor){
  }
  // Everyone is drawn near eye level except the snowboarder seen from above.
  if(!selectedPerson||(actor.id===35)!==(selectedPerson.id===35))tilt=level(actor)
- selectedPerson=actor;actor.matched=paired;dirty=true;showMenu(false)
+ selectedPerson=actor;awaitFigure();actor.matched=paired;dirty=true;showMenu(false)
  actor.helloAt=time+.45
  const group=roster(actor)
  $('matchDrawing').hidden=!drawings[actor.id]

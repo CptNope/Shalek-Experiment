@@ -61,3 +61,5 @@ No image or 3D generator was used for any of the six places.
 2. It is reduced to about 1,450 triangles (2,300 with a pet), and the head keeps more of them than the clothes do.
 3. The surface is cut into a few flat pieces and repainted from the portrait. Faces get the largest share.
 4. A whole team goes into one mesh, one picture and one skeleton. `src/crowd.mjs` draws it in one call and moves everyone with the portraits' own code.
+
+`crowd.py map` makes `src/crowds/map.bin`, the same people lighter still for the islands. Each person is stored once, and `makeTownsfolk` in `src/crowd.mjs` places a copy wherever `src/placements.json` puts them. The hand-built figures in `src/team.mjs` still decide where everyone stands and moves, but they are drawn only if that file fails to load.

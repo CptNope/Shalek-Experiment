@@ -1,6 +1,6 @@
 # How the portraits are made
 
-Each portrait in `src/people/` starts from one flat drawing and ends as a small animated figure. File names are drawing numbers, the same ones `#portrait-8` uses. The browser downloads a figure the first time someone opens it. If that fails, the hand-built map figure stands in.
+Each portrait in `src/people/` starts from one flat drawing and ends as a small animated figure. File names are drawing numbers, the same ones `#portrait-8` uses. The browser downloads a figure the first time someone opens it. While it loads, the stage shows a note. Only if it fails does a simple hand-built figure stand in.
 
 ## Steps
 

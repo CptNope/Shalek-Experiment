@@ -1,7 +1,8 @@
 """crowd.py [number ...] : the team of each place, made light enough to stand in it together.
 
 Every person comes from the finished portrait file (src/people/<n>.bin): the same face, clothes, pets and joints, with about 1,400
-triangles in place of 20,000 and a small share of one picture. One file per place, src/crowds/<0-5>.bin; the page draws it in one go."""
+triangles in place of 20,000 and a small share of one picture. One file per place, src/crowds/<0-5>.bin; the page draws it in one go.
+crowd.py map : all 38 people once, lighter still, for the islands seen from afar (src/crowds/map.bin)."""
 import sys,io,json,struct,os,cv2,xatlas,numpy as np,fast_simplification as fs
 from PIL import Image
 from scipy.spatial import cKDTree
@@ -10,7 +11,7 @@ sys.path.insert(0,'/home/claude/core')
 from u import raster,normals
 from dress import weld
 ROOT=os.path.abspath(os.path.join(os.path.dirname(__file__),'../..'));n3=np.linalg.norm
-TILE=320;PETS={6,8,17,21,22,23,25,33}
+TILE=320;WANT=(1450,2300,140);STEP=.0052;OFF=.0042;VOTE=(8,.42,.12);PETS={6,8,17,21,22,23,25,33}
 # person: (across, down) on the drawing, turned by (radians); a third number is the height of the floor there, in drawing pixels
 from places import SPOTS,HIGH,RUN
 KIND=dict(p='<u2',n='i1',u='<u2',b='u1',w='u1',i='<u2',ep='<u2',ec='u1',ei='<u2',t='u1')
@@ -23,7 +24,7 @@ def flatten(v,f,nn):
     from scipy.sparse import coo_matrix;from scipy.sparse.csgraph import connected_components
     fn=np.cross(v[f[:,1]]-v[f[:,0]],v[f[:,2]]-v[f[:,0]]);ar=n3(fn,axis=1);fn/=ar[:,None]+1e-12;e=np.sort(np.concatenate([f[:,[0,1]],f[:,[1,2]],f[:,[2,0]]]),1);who=np.tile(np.arange(len(f)),3);k=e@np.array([len(v),1]);o=np.argsort(k);same=k[o][1:]==k[o][:-1];a,b=who[o][1:][same],who[o][:-1][same]
     s0=fn@AX.T*np.array([1,1,.72,.72,1.12,1.12]);s=s0.copy();G=coo_matrix((np.ones(len(a)*2),(np.r_[a,b],np.r_[b,a])),shape=(len(f),)*2).tocsr()
-    for _ in range(8):l=s.argmax(1);H=np.eye(6)[l];s=s0+.42*(G@H);s[(fn@AX.T)<.12]=-9;s[np.arange(len(f)),s0.argmax(1)]=np.maximum(s[np.arange(len(f)),s0.argmax(1)],-1)
+    for _ in range(VOTE[0]):l=s.argmax(1);H=np.eye(6)[l];s=s0+VOTE[1]*(G@H);s[(fn@AX.T)<VOTE[2]]=-9;s[np.arange(len(f)),s0.argmax(1)]=np.maximum(s[np.arange(len(f)),s0.argmax(1)],-1)
     l=s.argmax(1);z=l[a]==l[b];cc=connected_components(coo_matrix((np.ones(z.sum()),(a[z],b[z])),shape=(len(f),)*2),directed=False)[1]
     key=(cc[:,None]*len(v)+f).ravel();u,i=np.unique(key,return_inverse=True);vi=u%len(v);ch=u//len(v);P=v[vi];ax=np.zeros(ch.max()+1,int);ax[cc]=l;ax=ax[ch];top=(P[:,1]>TOP[0])&(np.abs(P[:,0]-TOP[1])<.12);uv=np.where((ax<2)[:,None],P[:,[2,1]],np.where((ax<4)[:,None],P[:,[0,2]],P[:,[0,1]]));big=np.bincount(ch,top)/np.bincount(ch)>.55;return uv*np.where(big[ch],1.9,1.)[:,None],i.reshape(-1,3),ch,vi
 def pack_uv(ms):
@@ -60,12 +61,12 @@ def skin(P,h=.0052,off=.0042):
 def light(n):
     H,q=load(n);V=q['p'].reshape(-1,3)/65535*H['span']+np.array(H['lo']);N=q['n'].reshape(-1,3)/127;U=q['u'].reshape(-1,2)/65535;F=q['i'].reshape(-1,3).astype(int);nb=len(H['bones']);W=np.zeros((len(V),nb));np.add.at(W,(np.arange(len(V))[:,None],q['b'].reshape(-1,4)),q['w'].reshape(-1,4)/255)
     T=np.array(Image.open(io.BytesIO(q['t'].tobytes())).convert('RGB').resize((1024,1024),Image.BOX));s=1024;_,fi,ba=raster(np.stack([U[:,0]*s,(1-U[:,1])*s],1),np.zeros(len(U)),F,s,s);k=fi>=0;t=F[fi[k]];w=np.c_[ba[k],1-ba[k].sum(1)][...,None];P=(V[t]*w).sum(1);PN=(N[t]*w).sum(1);PC=T[k].astype(float)
-    parts=[(V,F,W,(2300 if n in PETS else 1450),0)]
+    parts=[(V,F,W,WANT[n in PETS],0)]
     if 'ep' in q: # glasses and the like come as a piece of their own
-        eV=q['ep'].reshape(-1,3)/65535*H['span']+np.array(H['lo']);eF=q['ei'].reshape(-1,3).astype(int);eC=q['ec'].reshape(-1,3).astype(float);eW=np.zeros((len(eV),nb));eW[:,H['extraBone']]=1;parts.append((eV,eF,eW,140,1));eT=cKDTree(eV)
+        eV=q['ep'].reshape(-1,3)/65535*H['span']+np.array(H['lo']);eF=q['ei'].reshape(-1,3).astype(int);eC=q['ec'].reshape(-1,3).astype(float);eW=np.zeros((len(eV),nb));eW[:,H['extraBone']]=1;parts.append((eV,eF,eW,WANT[2],1));eT=cKDTree(eV)
     head=[b[0] for b in H['bones']].index('head');neck=H['bones'][head][3];TOP[:]=[neck+.02,H['bones'][head][2]];out=[]
     for V_,F_,W_,want,kind in parts:
-        v,f=skin(P) if not kind else weld(V_,F_)
+        v,f=skin(P,STEP,OFF) if not kind else weld(V_,F_)
         if not kind: # the head keeps more of its shape than the clothes do
             v=v.copy();up=np.clip((v[:,1]-neck)/.02,0,1)[:,None]*1;c=np.array([H['bones'][head][2],neck,H['bones'][head][4]]);big=1+.8*up;v=c+(v-c)*big
         for a in(4,6,8):
@@ -83,18 +84,20 @@ def light(n):
         pic[k]=c;have|=k;rv.append(v[vi]);rn.append(nn[vi]);ru.append(uv);rw.append(ww[vi]);rf.append(ff+o);o+=len(vi)
     _,lb=cv2.distanceTransformWithLabels((~have).astype(np.uint8),cv2.DIST_L2,5,labelType=cv2.DIST_LABEL_PIXEL);lut=np.zeros((lb.max()+1,3),np.float32);lut[lb[have]]=pic[have];return n,H,*map(np.concatenate,(rv,rn,ru,rw,rf)),lut[lb].clip(0,255).astype(np.uint8)
 def pack(k,L):
-    who=list(SPOTS[k]);cols=int(np.ceil(np.sqrt(len(who))));rows=int(np.ceil(len(who)/cols));A=np.zeros((rows*TILE,cols*TILE,3),np.uint8);P={x:[] for x in'pnubwi'};people=[];o=0
+    who=list(SPOTS[k]) if k!='map' else sorted(L);cols=int(np.ceil(np.sqrt(len(who))));rows=int(np.ceil(len(who)/cols));A=np.zeros((rows*TILE,cols*TILE,3),np.uint8);P={x:[] for x in'pnubwi'};people=[];o=0
     for j,n in enumerate(who):
-        _,H,V,N,U,W,F,pic=L[n];x,y=j%cols,j//cols;A[y*TILE:(y+1)*TILE,x*TILE:(x+1)*TILE]=pic;lo=V.min(0);span=float((V-lo).max());u=np.stack([(x+U[:,0].clip(.002,.998))/cols,1-(y+U[:,1].clip(.002,.998))/rows],1);t=np.argsort(-W,1)[:,:4];w=np.take_along_axis(W,t,1);w/=w.sum(1,keepdims=True)
+        _,H,V,N,U,W,F,pic=L[n];x,y=j%cols,j//cols;A[y*TILE:(y+1)*TILE,x*TILE:(x+1)*TILE]=pic;lo=V.min(0);span=float((V-lo).max());u=np.stack([(x+U[:,0].clip(.002,.998))/cols,1-(y+U[:,1].clip(.002,.998))/rows],1);t=np.argsort(-W,1)[:,:4 if k!='map' else 2];w=np.take_along_axis(W,t,1);w/=w.sum(1,keepdims=True)
         P['p'].append(np.round((V-lo)/span*65535).astype('<u2'));P['n'].append(np.round(N*127).astype('i1'));P['u'].append(np.round(u*65535).astype('<u2'));P['b'].append(t.astype('u1'));P['w'].append(np.round(w*255).astype('u1'));P['i'].append((F+o).astype('<u4'))
-        s=SPOTS[k][n];people.append(dict(id=n,at=[s[0],s[1]],turn=s[2],floor=s[3] if len(s)>3 else 0,count=len(V),lo=lo.round(5).tolist(),span=round(span,5),bones=H['bones'],hello=H['hello'],**({'run':RUN[k]} if H['hello']=='run' and k in RUN else {})));o+=len(V)
-    assert o<65536;b=io.BytesIO();Image.fromarray(A).save(b,'WEBP',quality=84,method=6);P={x:np.concatenate(v).ravel() for x,v in P.items()};P['i']=P['i'].astype('<u2');P['t']=np.frombuffer(b.getvalue(),'u1');blob=b'';head=dict(high=HIGH[k],people=people,parts={})
+        s=SPOTS[k][n] if k!='map' else 0;people.append(dict(id=n,**(dict(at=[s[0],s[1]],turn=s[2],floor=s[3] if len(s)>3 else 0) if s else dict(view=round(H['view'],3))),count=len(V),lo=lo.round(5).tolist(),span=round(span,5),bones=H['bones'],hello=H['hello'],**({'run':RUN[k]} if H['hello']=='run' and k in RUN else {})));o+=len(V)
+    assert o<65536;b=io.BytesIO();Image.fromarray(A).save(b,'WEBP',quality=84,method=6);P={x:np.concatenate(v).ravel() for x,v in P.items()};P['i']=P['i'].astype('<u2');P['t']=np.frombuffer(b.getvalue(),'u1');blob=b'';head=dict(high=HIGH.get(k),people=people,parts={})
     for x,a in P.items():
         while len(blob)%4:blob+=b'\0'
         head['parts'][x]=[len(blob),a.size];blob+=a.tobytes()
     h=json.dumps(head,separators=(',',':')).encode();h+=b' '*(-len(h)%4);os.makedirs(f'{ROOT}/src/crowds',exist_ok=True);open(f'{ROOT}/src/crowds/{k}.bin','wb').write(struct.pack('<I',len(h))+h+blob);print(k,len(who),'people',P['i'].size//3,'triangles',o,'points',round((len(h)+len(blob))/1024),'KB',A.shape,flush=True)
 if __name__=='__main__':
-    ks=[int(a) for a in sys.argv[1:]] or list(range(6));need=sorted({n for k in ks for n in SPOTS[k]});cache='/tmp/crowd';os.makedirs(cache,exist_ok=True);import pickle
+    far=sys.argv[1:]==['map']
+    if far:TILE,WANT,OFF,VOTE=160,(480,720,36),.0078,(30,.9,.02)
+    ks=['map'] if far else [int(a) for a in sys.argv[1:]] or list(range(6));need=sorted({n for k in range(6) if far or k in ks for n in SPOTS[k]});cache='/tmp/crowd-map' if far else '/tmp/crowd';os.makedirs(cache,exist_ok=True);import pickle
     todo=[n for n in need if not(os.path.exists(f'{cache}/{n}.pkl') and os.path.getmtime(f'{cache}/{n}.pkl')>max(os.path.getmtime(f'{ROOT}/src/people/{n}.bin'),os.path.getmtime(__file__)))]
     with Pool(2) as p:
         for r in p.imap_unordered(light,todo):pickle.dump(r,open(f'{cache}/{r[0]}.pkl','wb'))

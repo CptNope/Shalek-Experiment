@@ -140,7 +140,7 @@ footer{bottom:clamp(16px,2.5vh,27px)}@media(min-width:761px) and (max-height:640
 .teamBar button{flex:none;background:#eaf3f2}
 .teamBar button:hover{background:#c9e9ec}
 #personCount{color:#417082;font-weight:800;font-size:11px;letter-spacing:1px}
-.teamHint{font-size:13px;color:#234c59;font-weight:700}
+#profiles.waiting:after{content:'Loading portrait…';position:absolute;left:0;right:0;top:44%;text-align:center;color:#0d2c44;font-weight:600;font-size:15px;pointer-events:none;animation:wait .3s .5s both}@keyframes wait{from{opacity:0}}.teamHint{font-size:13px;color:#234c59;font-weight:700}
 @media(max-height:580px){.teamHint{display:none}.teamBar{width:min(330px,100%);padding:4px 8px}.teamBar strong{font-size:16px}.teamBottom{bottom:10px}.teamTop{top:10px}}
 @media(max-width:760px){#people{margin-top:10px;height:36px}.teamBar{gap:3px;padding:8px}}
 @media(max-width:660px){
