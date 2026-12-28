@@ -63,3 +63,5 @@ No image or 3D generator was used for any of the six places.
 4. A whole team goes into one mesh, one picture and one skeleton. `src/crowd.mjs` draws it in one call and moves everyone with the portraits' own code.
 
 `crowd.py map` makes `src/crowds/map.bin`, the same people lighter still for the islands. Each person is stored once, and `makeTownsfolk` in `src/crowd.mjs` places a copy wherever `src/placements.json` puts them. The hand-built figures in `src/team.mjs` still decide where everyone stands and moves, but they are drawn only if that file fails to load.
+
+On screen a place fills the window. Its ground picture carries on past the edges, mirrored and out of focus, so no empty background shows, and the info card can be tucked away. `src/area.mjs` does the framing in `step`.

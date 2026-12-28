@@ -39,8 +39,19 @@ export async function makeArea(buffer,people){
   s.uniforms.clock=clock;s.fragmentShader='uniform float clock;\n'+s.fragmentShader.replace('#include <map_fragment>','vec2 sway=vMapUv+.0011*vec2(sin(vMapUv.y*95.+clock*1.1)+.6*sin(vMapUv.x*60.-clock*.8),sin(vMapUv.x*80.+clock*.9));'+(head.water>1?'vec4 still=texture2D(map,vMapUv);diffuseColor*=mix(still,texture2D(map,sway),smoothstep(.06,.16,still.b-still.r));':'diffuseColor*=texture2D(map,sway);'))
  }
  const land=new T.Mesh(keep(new T.PlaneGeometry(wide,deep)),ground);land.rotation.x=-PI/2;world.add(land)
- // The cut edge of the ground, in the colours of soil.
- const skirt=new T.Mesh(keep(new T.BoxGeometry(wide,head.thick,deep)),keep(new T.MeshLambertMaterial({color:head.soil})));skirt.position.y=-head.thick/2-.004;world.add(skirt)
+ // Past the edges of the drawing its ground carries on, mirrored and soon out of focus, so no empty sea shows round it.
+ const around=flat({map:maps[0]}),far=9;shore=head.water===1;around.customProgramCacheKey=()=>'around'+shore // the pier's raised shore is a model, and the picture is blank under it
+ around.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
+  vec2 off=max(abs(vMapUv-.5)-.5,0.);float gone=length(off*vec2(1.,.75));
+  if(gone<=0.)discard;
+  vec2 back=1.-abs(mod(vMapUv,2.)-1.),wide=vec2(.6,1.);float blur=min(4.2,1.+gone*60.),r=exp2(blur)*.00055;
+  vec4 soft=textureLod(map,back,blur)*.28;
+  for(int i=0;i<6;i++){float a=float(i)*1.0472+.4;soft+=textureLod(map,back+r*wide*vec2(cos(a),sin(a)),blur)*.12;}
+  ${shore?'soft.rgb=mix(soft.rgb,vec3(.80,.66,.47),smoothstep(.62,.8,soft.r)*smoothstep(.3,.42,back.y)*(1.-smoothstep(.62,.8,back.x)));':''}
+  diffuseColor*=mix(soft,textureLod(map,vec2(.5),8.),min(.55,gone*1.1));`)}
+ const beyond=new T.Mesh(keep(new T.PlaneGeometry(wide*far,deep*far)),around);beyond.rotation.x=-PI/2;beyond.position.y=-.004;beyond.renderOrder=1
+ for(let i=0,uv=beyond.geometry.attributes.uv;i<uv.count;i++)uv.setXY(i,(uv.getX(i)-.5)*far+.5,(uv.getY(i)-.5)*far+.5)
+ world.add(beyond)
  const paint=keep(new T.MeshLambertMaterial({map:maps[1]})),spot=V(0,0,0)
  // Glass: clear face on, whiter where it curves away. Drawn after everything it covers.
  const glass=([face,rim])=>{
@@ -115,20 +126,25 @@ export async function makeArea(buffer,people){
   moving.push((dt,t)=>{const s=sin(t*.7+c.beat)*.045;g.position.set(mid.x+sin(t*.13+c.beat)*c.roam,(c.lift||0)+.004,mid.y+cos(t*.11+c.beat*2)*c.roam*.6);g.scale.set(1+s,1+.18*sin(t*.7+c.beat+1),1-s)})
  }
  const crowd=people&&await makeCrowd(people,head).catch(e=>{console.warn('The team could not be drawn in this place.',e)});if(crowd){world.add(crowd.group);own.push(crowd)}
- const view={yaw:0,pitch:head.el,zoom:1,x:0,z:0},goal={...view}
+ const view={yaw:0,pitch:head.el,zoom:1,x:0,z:0},goal={...view},card=[-1,-1]
+ let settled=false
  return {
   world,camera,view,goal,crowd,size:[wide,deep],el:head.el,
   home(now){Object.assign(goal,{yaw:0,pitch:head.el,zoom:1,x:0,z:0});if(now)Object.assign(view,goal)},
-  still:()=>Object.keys(view).every(k=>abs(view[k]-goal[k])<2e-4),
+  still:()=>settled&&Object.keys(view).every(k=>abs(view[k]-goal[k])<2e-4),
   // Moves everything on by dt seconds and frames the scene. `room` is the part of the screen kept clear for the info card.
   step(dt,t,k,W,H,room,night,share){
    for(const key in view)view[key]+=(goal[key]-view[key])*k
    clock.value=t;for(const f of moving)f(dt,t,view)
    crowd?.step(dt,t,share)
-   const tall=head.size[1]*head.unit,free=[W-room[0],H-room[1]]
-   const fit=max(wide*W/free[0]*.985*(W/H<.79?.68:1),tall*W/free[1]*.985)/view.zoom,w=fit/2,h=w*H/W
+   // The card slides over a corner of the scene rather than squeezing it. Tucked away, the whole scene is clear.
+   for(const i of [0,1])card[i]=card[i]<0?room[i]:card[i]+(room[i]-card[i])*k
+   settled=abs(card[0]-room[0])+abs(card[1]-room[1])<.5
+   const tall=head.size[1]*head.unit,narrow=W/H<.79,free=[W-card[0]*.55,H-card[1]]
+   const fit=max(wide*W/free[0]*(narrow?.63:.97),tall*W/free[1]*.97),w=fit/2/view.zoom,h=w*H/W
    Object.assign(camera,{left:-w,right:w,top:h,bottom:-h})
-   const sx=-room[0]/W*w,sy=-room[1]/H*h
+   const spare=W-wide*W/fit,left=spare<card[0]?max(spare/2,min(card[0],spare+card[0]*.02)):card[0]+(spare-card[0])/2
+   const sx=(spare-2*left)/W*w,sy=-card[1]/H*h
    const cy=cos(view.yaw),sy_=sin(view.yaw),cp=cos(view.pitch),sp=sin(view.pitch)
    const aim=V(view.x+sx*cy-sy*sy_*0,0,view.z-sx*sy_)
    aim.add(V(-sy_*sp,cp,-cy*sp).multiplyScalar(sy))

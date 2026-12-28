@@ -2442,7 +2442,7 @@ const fetchFile=async url=>url.startsWith('data:')?Uint8Array.from(atob(url.slic
 if(crowdFiles.map)team.arrive(fetchFile(crowdFiles.map)).then(()=>{dirty=true},e=>{console.warn('The team on the map could not load, so simple figures stand in.',e);dirty=true})
 let place=null,placeAt=-1,placeAsk=0
 const veil=(on,then)=>{const v=$('veil');v.classList.toggle('on',on);if(then)setTimeout(then,matchMedia('(prefers-reduced-motion: reduce)').matches?0:240)}
-function leavePlace(){placeAsk++;if(place){place.dispose();place=null;gfx.renderLists.dispose()}placeAt=-1;veil(false);dirty=true;shadowTime=-1e9;document.body.classList.remove('inPlace');$('toMap').hidden=true}
+function leavePlace(){placeAsk++;if(place){place.dispose();place=null;gfx.renderLists.dispose()}placeAt=-1;veil(false);dirty=true;shadowTime=-1e9;document.body.classList.remove('inPlace');$('toMap').hidden=$('about').hidden=true}
 async function openPlace(i){
  const url=areaFiles[i],ask=++placeAsk;if(!url)return
  const since=performance.now()
@@ -2476,6 +2476,7 @@ function visit(i){
  const [label,x,y,z,desc,link,url]=locations[i]
  $('people').querySelector('em').textContent=team.groups[i].length
  info.hidden=false;info.querySelector('b').textContent='0'+(i+1)+'  /  06'
+ $('about').innerHTML=icon('M12 11v6M12 7.2v.1M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0')+'<span>'+label+'</span>';$('about').hidden=true
  info.querySelector('h1').textContent=label;info.querySelector('p').textContent=desc
  const a=info.querySelector('a');a.innerHTML=link+icon('M6 18 18 6M7 6h11v11');a.href='https://shaleklab.com/'+url
  az=tau*Math.round(yaw/tau)+[-.42,.36,-.39,.36,-.26,.37][i];el=[.78,.77,.72,.7,.74,.76][i]
@@ -2488,12 +2489,18 @@ function resize(){if(study>=0){framePair();return}
  W=innerWidth;H=innerHeight;span=portrait?max(25.8,51*W/H):max(43,25.35*W/H)
  if(prior!==portrait&&sel===-1&&following===-1){reset();yaw=az;pitch=el;aim.copy(focus)}
  gfx.setPixelRatio(density());gfx.setSize(W,H)
- if(sel>=0&&!document.body.classList.contains('inStudio'))visit(sel);if(following>=0)fly(following)
+ if(sel>=0&&!place&&!document.body.classList.contains('inStudio'))visit(sel);if(following>=0)fly(following)
 }
 onresize=resize;resize()
 $('logo').onclick=reset
 $('toMap').innerHTML=icon('M15 5l-7 7 7 7')+'<span>Back to map</span>';$('toMap').onclick=reset
-btn('close','Back to overview','M6 6l12 12M6 18 18 6',reset)
+// Inside a place the cross only tucks the card away, so the whole scene is clear. A button brings it back.
+function tuck(away){
+ info.hidden=away;$('about').hidden=!away;dirty=true
+ if(away)$('about').focus({preventScroll:true});else $('close').focus({preventScroll:true})
+}
+btn('about','About this place','',()=>tuck(false))
+btn('close','Close','M6 6l12 12M6 18 18 6',()=>place?tuck(true):reset())
 btn('reset','Reset view','M3 10a9 9 0 1 1 2 8M3 4v6h6',()=>{if(place){place.home();dirty=true}else reset()})
 function changeZoom(f){if(place){place.goal.zoom=max(.8,min(6,place.goal.zoom*f));dirty=true;return}magnify=max(.72,min(max(7,span/2.15),magnify*f))}
 btn('plus','Zoom in','M5 12h14M12 5v14',()=>changeZoom(1.28))
