@@ -2427,7 +2427,8 @@ $('follow').onclick=()=>fly(following<0?0:-1)
 $('swap').onclick=()=>fly(1-following)
 followUI()
 // Places drawn in detail on the lab's site. Each opens as its own scene after the map flies there.
-const areaFiles=AREAFILES
+const areaFiles=AREAFILES,crowdFiles=CROWDFILES
+const fetchFile=async url=>url.startsWith('data:')?Uint8Array.from(atob(url.slice(url.indexOf(',')+1)),c=>c.charCodeAt(0)).buffer:fetch(url).then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()})
 let place=null,placeAt=-1,placeAsk=0
 const veil=(on,then)=>{const v=$('veil');v.classList.toggle('on',on);if(then)setTimeout(then,matchMedia('(prefers-reduced-motion: reduce)').matches?0:240)}
 function leavePlace(){placeAsk++;if(place){place.dispose();place=null;gfx.renderLists.dispose()}placeAt=-1;veil(false);dirty=true;shadowTime=-1e9;document.body.classList.remove('inPlace');$('toMap').hidden=true}
@@ -2435,15 +2436,15 @@ async function openPlace(i){
  const url=areaFiles[i],ask=++placeAsk;if(!url)return
  const since=performance.now()
  try{
-  const bytes=url.startsWith('data:')?Uint8Array.from(atob(url.slice(url.indexOf(',')+1)),c=>c.charCodeAt(0)).buffer:await fetch(url).then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()})
-  const next=await makeArea(bytes)
+  const people=crowdFiles[i]&&fetchFile(crowdFiles[i]).catch(e=>{console.warn('The team of this place could not load.',e)})
+  const next=await makeArea(await fetchFile(url),await people)
   await new Promise(done=>setTimeout(done,max(0,850-(performance.now()-since)))) // the map finishes flying in first
   if(ask!==placeAsk){next.dispose();return}
   veil(true,async()=>{
    if(ask!==placeAsk){next.dispose();return}
    if(gfx.compileAsync)await gfx.compileAsync(next.world,next.camera).catch(()=>{})
    if(ask!==placeAsk){next.dispose();return}
-   place?.dispose();place=next;placeAt=i;dirty=true;document.body.classList.add('inPlace');$('toMap').hidden=false;requestAnimationFrame(()=>requestAnimationFrame(()=>veil(false)))
+   place?.dispose();place=next;placeAt=i;dirty=true;place.crowd?.greet(time);document.body.classList.add('inPlace');$('toMap').hidden=false;requestAnimationFrame(()=>requestAnimationFrame(()=>veil(false)))
   })
  }catch(e){console.warn('The detailed view could not load, so the map stays.',e)}
 }
@@ -2613,6 +2614,7 @@ $('posePlay').onclick=()=>{
  $('posePlay').ariaLabel=$('play').ariaLabel
 }
 function hitTest(x,y){
+ if(place&&!selectedPerson&&place.crowd&&sel>=0){const a=place.crowd.at(x/W*2-1,1-y/H*2,place.camera,H/W);return a&&team.groups[sel].find(b=>b.id===a.id)}
  if(place||study>=0||selectedPerson||following>=0||zoom<1.36)return
  let best=1,hit
  for(const actor of team.all){
@@ -2812,7 +2814,7 @@ function frame(now){
   if(paused&&!dirty&&place.still()&&abs(Number(night)-light)<.002)return
   dirty=false;light+=(Number(night)-light)*ease(3,dt);uniforms.dark.value=light
   gfx.shadowMap.needsUpdate=false
-  renderPlate(place.step(dt,time,ease(8.2,dt),W,H,cardRoom(),light),place.world,place.camera)
+  renderPlate(place.step(dt,time,ease(8.2,dt),W,H,cardRoom(),light,pace.level>=3?2:1),place.world,place.camera)
   return
  }
  // Nothing is moving: slower devices use the spare time for one sharp frame, then rest.

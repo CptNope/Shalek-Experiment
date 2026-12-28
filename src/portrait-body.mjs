@@ -36,7 +36,7 @@ export async function figure(buffer,paint){
  return {mesh,view:head.view,face:[rest.head.at.x+rest.head.to.x,rest.head.at.z+rest.head.to.z],move:motion(bones,rest,head.hello),dispose(){geo.dispose();map.dispose();mesh.material.dispose()}}
 }
 
-function motion(bones,rest,hello_){
+export function motion(bones,rest,hello_){
  const q=new T.Quaternion(),e=new T.Euler(),front=V(0,0,1),goal=V(),dir={}
  for(const k in rest)dir[k]=rest[k].to.clone().normalize()
  const turn=(k,x,y,z)=>bones[k].quaternion.setFromEuler(e.set(x,y,z))

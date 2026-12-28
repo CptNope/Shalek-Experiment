@@ -2,6 +2,7 @@
 // Each one is a separate file, fetched the first time a visitor opens that place.
 // The ground is the drawing itself laid flat; buildings, trees and cells stand on it.
 import * as T from 'three'
+import {makeCrowd} from './crowd.mjs'
 
 const V=(x,y,z)=>new T.Vector3(x,y,z),{sin,cos,PI,max,min,abs}=Math
 const kinds={p:Uint16Array,n:Int8Array,u:Uint16Array,i:Uint16Array,c:Uint8Array}
@@ -24,7 +25,8 @@ async function picture(bytes){
  map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;map.needsUpdate=true
  return map
 }
-export async function makeArea(buffer){
+// `people` is the file with the team that stands here. The place works without it.
+export async function makeArea(buffer,people){
  const lit=[],{head,models,pictures}=open(buffer),maps=await Promise.all(pictures.map(picture)),at=grounded(head)
  const plain=[],dusk=new T.Color,deepSea=new T.Color('#08285a'),world=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,80),moving=[],own=[...maps],clock={value:0}
  const keep=x=>{own.push(x);return x}
@@ -112,15 +114,17 @@ export async function makeArea(buffer){
   const g=new T.Mesh(geo,[wash,side]);world.add(g)
   moving.push((dt,t)=>{const s=sin(t*.7+c.beat)*.045;g.position.set(mid.x+sin(t*.13+c.beat)*c.roam,(c.lift||0)+.004,mid.y+cos(t*.11+c.beat*2)*c.roam*.6);g.scale.set(1+s,1+.18*sin(t*.7+c.beat+1),1-s)})
  }
+ const crowd=people&&await makeCrowd(people,head).catch(e=>{console.warn('The team could not be drawn in this place.',e)});if(crowd){world.add(crowd.group);own.push(crowd)}
  const view={yaw:0,pitch:head.el,zoom:1,x:0,z:0},goal={...view}
  return {
-  world,camera,view,goal,size:[wide,deep],el:head.el,
+  world,camera,view,goal,crowd,size:[wide,deep],el:head.el,
   home(now){Object.assign(goal,{yaw:0,pitch:head.el,zoom:1,x:0,z:0});if(now)Object.assign(view,goal)},
   still:()=>Object.keys(view).every(k=>abs(view[k]-goal[k])<2e-4),
   // Moves everything on by dt seconds and frames the scene. `room` is the part of the screen kept clear for the info card.
-  step(dt,t,k,W,H,room,night){
+  step(dt,t,k,W,H,room,night,share){
    for(const key in view)view[key]+=(goal[key]-view[key])*k
    clock.value=t;for(const f of moving)f(dt,t,view)
+   crowd?.step(dt,t,share)
    const tall=head.size[1]*head.unit,free=[W-room[0],H-room[1]]
    const fit=max(wide*W/free[0]*.985*(W/H<.79?.68:1),tall*W/free[1]*.985)/view.zoom,w=fit/2,h=w*H/W
    Object.assign(camera,{left:-w,right:w,top:h,bottom:-h})

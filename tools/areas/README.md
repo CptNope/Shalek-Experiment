@@ -52,3 +52,12 @@ Step 7 reads `raster` from `tools/portraits/core/u.py`. Folder names at the top 
 - Buildings with rooms inside are painted from the outside, except the glass hall, the protein house and the cell tank, which are open.
 
 No image or 3D generator was used for any of the six places.
+
+## The people in the places
+
+`crowd.py` makes `src/crowds/<0-5>.bin` from the finished portraits; run it again after changing a portrait. `places.py` says where each person stands.
+
+1. Each figure is wrapped in one clean outer skin, so folded necks and linings inside it cost nothing.
+2. It is reduced to about 1,450 triangles (2,300 with a pet), and the head keeps more of them than the clothes do.
+3. The surface is cut into a few flat pieces and repainted from the portrait. Faces get the largest share.
+4. A whole team goes into one mesh, one picture and one skeleton. `src/crowd.mjs` draws it in one call and moves everyone with the portraits' own code.
