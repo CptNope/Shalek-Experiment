@@ -1,5 +1,6 @@
 import {makeTeam} from './team.mjs'
 import {inflate} from './pack.mjs'
+import {mergeGeometries} from 'three/addons/utils/BufferGeometryUtils.js'
 import {keepStillShadows} from './still-shadows.mjs'
 import {cetacean, sealRoute, fishRoute, rayRoute, turtleRoute, turtleBeat, swimPose} from './marine-motion.mjs'
 import {makePace,levels} from './pace.mjs'
@@ -2324,6 +2325,7 @@ const page=new T.Scene(),view2D=new T.OrthographicCamera(-1,1,1,-1,0,1)
 const depth=new T.DepthTexture(1,1,T.UnsignedInt248Type,undefined,undefined,undefined,T.NearestFilter,T.NearestFilter,undefined,T.DepthStencilFormat)
 const sheet=new T.WebGLRenderTarget(1,1,{
   colorSpace:T.SRGBColorSpace,stencilBuffer:true,depthTexture:depth,
+  resolveStencilBuffer:false, // nothing reads it afterwards, and copying it stalls Chrome on Windows for 8 ms a frame
   samples:software?0:Math.min(4,gfx.capabilities.maxSamples)
 })
 const press=new T.ShaderMaterial({
@@ -2957,6 +2959,22 @@ stills.forEach((o,i)=>{
  for(let k=0;k<code.length;k++)ink.setX(k,min(1,ink.getX(k))+2*parseInt(code[k],16))
  ink.needsUpdate=true
 })
+// Ground laid in several pieces is one draw per paint from here on.
+{
+ const sets=new Map
+ for(const o of stills){
+  if(!landMats.includes(o.material)||o.isInstancedMesh||o.children.length)continue
+  o.updateMatrixWorld();const key=o.material.uuid+o.castShadow+o.receiveShadow+Object.keys(o.geometry.attributes).sort()+!!o.geometry.index
+  if(!sets.has(key))sets.set(key,[]);sets.get(key).push(o)
+ }
+ for(const list of sets.values()){
+  if(list.length<2)continue
+  const geo=mergeGeometries(list.map(o=>o.geometry.clone().applyMatrix4(o.matrixWorld)));if(!geo)continue
+  const mesh=new T.Mesh(geo,list[0].material);mesh.castShadow=list[0].castShadow;mesh.receiveShadow=list[0].receiveShadow
+  for(const o of list){o.removeFromParent();o.geometry.dispose()}
+  scene.add(mesh);mesh.updateMatrixWorld()
+ }
+}
 // Flat see-through paint needs one pass. Drawing back then front would also
 // make three.js check the material again twice in every frame.
 scene.traverse(o=>{if(o.isMesh&&o.material.transparent&&o.material.side===T.DoubleSide)o.material.forceSinglePass=true})

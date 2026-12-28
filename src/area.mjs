@@ -45,7 +45,7 @@ export async function makeArea(buffer){
  const around=flat({map:maps[0]}),far=9;shore=head.water===1;around.customProgramCacheKey=()=>'around'+shore // the pier's raised shore is a model, and the picture is blank under it
  around.onBeforeCompile=s=>{s.fragmentShader=s.fragmentShader.replace('#include <map_fragment>',`
   vec2 off=max(abs(vMapUv-.5)-.5,0.);float gone=length(off*vec2(1.,.75));
-  if(gone<=0.)discard;
+  if(max(abs(vMapUv.x-.5),abs(vMapUv.y-.5))<.497)discard; // a sliver runs under the edge, so no gap shows
   vec2 back=1.-abs(mod(vMapUv,2.)-1.),wide=vec2(.6,1.);float blur=min(4.2,1.+gone*60.),r=exp2(blur)*.00055;
   vec4 soft=textureLod(map,back,blur)*.28;
   for(int i=0;i<6;i++){float a=float(i)*1.0472+.4;soft+=textureLod(map,back+r*wide*vec2(cos(a),sin(a)),blur)*.12;}
