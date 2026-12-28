@@ -43,7 +43,7 @@ article b{color:#46748e;font-size:12px}h1{margin:12px 0 8px;font-size:23px;line-
 @media(max-width:760px){.row{gap:6px}#help span{display:none}button{min-width:39px;height:39px}#logo b{font-size:17px}#logo{gap:5px;height:39px}small{font-size:8px;letter-spacing:1.05px}#logo svg{width:32px;height:35px}#explore{padding:0 12px}#explore span,#explore svg:last-child{display:none}.pin{min-width:29px;height:29px;font-size:14px}.pin:after{height:11px}.pin:before{margin-top:9px}article{bottom:72px;width:calc(100vw - 36px);padding:15px 20px}h1{font-size:19px;margin:6px 0}p{font-size:13px;margin:5px 0 8px}}
 @media(max-height:540px){article{max-height:calc(100dvh - 156px);overflow:auto;width:260px}#help span{display:none}}
 
-@font-face{font-family:Caveat;src:url(data:font/woff2;base64,HANDFACE) format("woff2");font-weight:400 700}
+@font-face{font-family:Caveat;src:url(data:font/woff2;base64,HANDFACE) format("woff2");font-weight:700}
 #shade{background:linear-gradient(#12325e29,transparent 20%,transparent 87%,#16356a11)}
 #art{position:fixed;pointer-events:none;transform:translate(-50%,-50%);aspect-ratio:5/3}
 #ribbon{position:absolute;width:30.4%;left:34.8%;top:13%}

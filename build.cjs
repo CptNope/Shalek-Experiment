@@ -44,7 +44,7 @@ const html = read('src/viewer.html.in')
   .replace('PREVIEW', asset('preview.webp'))
   .replace('ORIGINALBANNER', asset('banner.webp'))
   .replace('ORIGINALLOGO', asset('logo.svg'))
-  .replace('HANDFACE', font('caveat'))
+  .replace('HANDFACE', asset('lettering.woff2')) // Caveat, cut to the letters of the four area names
   .replace('TEAMREFERENCES', () => JSON.stringify(
     require('./src/illustrations/sources.json').map(file => file &&
       picture('illustrations/' + path.basename(file)))

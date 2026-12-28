@@ -2997,3 +2997,6 @@ function savePaint(){
  })
  ready.then(begin,begin);setTimeout(begin,6000)
 }
+// Keep downloaded files for the next visit. Only on the published site, or with #keep when testing.
+if('serviceWorker' in navigator&&(/\.github\.io$/.test(location.hostname)||location.hash==='#keep')&&!location.pathname.endsWith('/performance.html'))
+ addEventListener('load',()=>setTimeout(()=>navigator.serviceWorker.register('sw.js').catch(()=>{}),3000))

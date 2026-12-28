@@ -69,3 +69,5 @@ Open `index.html` locally to preview the standalone viewer. GitHub Pages serves 
 ## Credits
 
 This is an independent study, unaffiliated with Shalek Lab. The original illustration in the comparison panel, the logo and the “From Cells to Systems” banner come from [Shalek Lab](https://shaleklab.com/) and belong to their respective creators. The viewer includes Three.js, Manrope and Caveat with license notices embedded in the HTML.
+
+`sw.js` keeps the files a visitor has opened for their next visit. It always asks for a fresh page, and files carry their version in the address, so updates need no extra step. To test it locally, open the page with `#keep`.
