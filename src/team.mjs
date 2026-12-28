@@ -897,7 +897,8 @@ export function makeTeam(scene,paper=null){
    const seen=all.filter(a=>Math.hypot(focus.x-a.x,focus.z-a.z)<=width*.6*tall+1.6),n=Math.ceil(seen.length*Math.min(1,share))
    const pose=a=>{if(a.posed===time)return;a.stand(time,false);folk.pose(a,time);a.posed=time}
    for(let k=0;k<n;k++)pose(seen[cursor++%seen.length])
-   for(const a of seen)if(!(time-a.posed<.25&&time>=a.posed))pose(a) // whoever just came into view
+   // Besides those whose turn it is: whoever travels, waves back, or just came into view.
+   for(const a of seen)if(!a.still||time-a.helloAt<3.6&&time>=a.helloAt||!(time-a.posed<.25&&time>=a.posed))pose(a)
    folk.mesh.castShadow=shadows&&width<=19 // painted footprints stand in for shadows from afar
    runShade.visible=true;runShade.position.copy(all.find(a=>a.id===37).root.position).y+=.006
    return

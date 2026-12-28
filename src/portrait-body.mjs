@@ -39,7 +39,10 @@ export async function figure(buffer,paint){
  return {mesh,map,view:head.view,face:[rest.head.at.x+rest.head.to.x,rest.head.at.z+rest.head.to.z],move:motion(bones,rest,head.hello),dispose(){mesh.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});mesh.skeleton.dispose();map.dispose()}}
 }
 
+// three.js works out a joint's angles again after every turn. Nothing here reads them, so skip that.
+export const plain=bone=>{bone.quaternion._onChange(()=>{});return bone}
 export function motion(bones,rest,hello_){
+ for(const k in bones)plain(bones[k])
  const q=new T.Quaternion(),e=new T.Euler(),front=V(0,0,1),goal=V(),dir={}
  for(const k in rest)dir[k]=rest[k].to.clone().normalize()
  const turn=(k,x,y,z)=>bones[k].quaternion.setFromEuler(e.set(x,y,z))

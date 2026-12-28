@@ -127,7 +127,8 @@ export async function makeTownsfolk(buffer,all,paint,tall){
   }
   bones.push(...list)
   const l=rest.upperL.at,r=rest.upperR.at
-  folk.set(a,{root,list,first,own,move:motion(own,rest,k.hello),run:k.hello==='run',ride:k.hello==='ride',lean:Math.atan2(r.z-l.z,l.x-r.x),view:k.view,high:a.height*(tall[a.id]||1.845)})
+  const up=k.bones.map(q=>q[1]>=0&&q[1]<list.length?q[1]:-1),rests=k.bones.flatMap(q=>[q[2],q[3],q[4]])
+  folk.set(a,{root,list,up,rests,turn:new Float64Array(list.length*4),spot:new Float64Array(list.length*3),first,own,move:motion(own,rest,k.hello),run:k.hello==='run',ride:k.hello==='ride',lean:Math.atan2(r.z-l.z,l.x-r.x),view:k.view,high:a.height*(tall[a.id]||1.845)})
  }
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.BufferAttribute(p,3));geo.setAttribute('normal',new T.BufferAttribute(n,3,true));geo.setAttribute('uv',new T.BufferAttribute(u,2,true))
@@ -137,9 +138,8 @@ export async function makeTownsfolk(buffer,all,paint,tall){
  const mesh=new T.SkinnedMesh(geo,cloth),skeleton=new T.Skeleton(bones,inverses);mesh.bind(skeleton,new T.Matrix4());mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true
  skeleton.computeBoneTexture()
  skeleton.update=()=>{} // only the people who moved are worked out, in pose()
- const joint=new T.Matrix4()
  return {
-  mesh,triangles:corners/3,viewOf:id=>kinds[id].view,likeness:(id,paint)=>likeness(file,map,id,paint),
+  mesh,joints:skeleton.boneMatrices,triangles:corners/3,viewOf:id=>kinds[id].view,likeness:(id,paint)=>likeness(file,map,id,paint),
   // `a.root` already stands where the person is on the map.
   pose(a,t){
    const f=folk.get(a),{root,own}=f,beat=a.id*7.3+a.slot*2.9
@@ -154,8 +154,24 @@ export async function makeTownsfolk(buffer,all,paint,tall){
     const turn=((t+a.talk.beat)%11+11)%11,ease=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)},look=ease(turn/.7)*ease((6.2-turn)/.7)
     own.head.rotateY(a.talk.yaw*.7*look);own.chest.rotateY(a.talk.yaw*.16*look)
    }
-   root.updateMatrixWorld(true)
-   f.list.forEach((o,i)=>joint.multiplyMatrices(o.matrixWorld,inverses[f.first+i]).toArray(skeleton.boneMatrices,(f.first+i)*16))
+   // Joints only turn and the whole figure has one size, so carrying turns down the chain
+   // replaces the full matrix product three.js would do for each of them.
+   const m=skeleton.boneMatrices,{turn,spot,rests,up}=f,s=f.high,q0=root.quaternion,p0=root.position
+   f.list.forEach((o,i)=>{
+    const j=up[i],q=o.quaternion,p=o.position
+    const ax=j<0?q0.x:turn[j*4],ay=j<0?q0.y:turn[j*4+1],az=j<0?q0.z:turn[j*4+2],aw=j<0?q0.w:turn[j*4+3]
+    // where the joint stands
+    const px=p.x*s,py=p.y*s,pz=p.z*s,ux=2*(ay*pz-az*py),uy=2*(az*px-ax*pz),uz=2*(ax*py-ay*px)
+    const x=(j<0?p0.x:spot[j*3])+px+aw*ux+ay*uz-az*uy,y=(j<0?p0.y:spot[j*3+1])+py+aw*uy+az*ux-ax*uz,z=(j<0?p0.z:spot[j*3+2])+pz+aw*uz+ax*uy-ay*ux
+    spot[i*3]=x;spot[i*3+1]=y;spot[i*3+2]=z
+    // which way it faces
+    const bx=ax*q.w+aw*q.x+ay*q.z-az*q.y,by=ay*q.w+aw*q.y+az*q.x-ax*q.z,bz=az*q.w+aw*q.z+ax*q.y-ay*q.x,bw=aw*q.w-ax*q.x-ay*q.y-az*q.z
+    turn[i*4]=bx;turn[i*4+1]=by;turn[i*4+2]=bz;turn[i*4+3]=bw
+    const k=(f.first+i)*16,rx=rests[i*3],ry=rests[i*3+1],rz=rests[i*3+2]
+    const m0=(1-2*(by*by+bz*bz))*s,m1=2*(bx*by+bw*bz)*s,m2=2*(bx*bz-bw*by)*s,m4=2*(bx*by-bw*bz)*s,m5=(1-2*(bx*bx+bz*bz))*s,m6=2*(by*bz+bw*bx)*s,m8=2*(bx*bz+bw*by)*s,m9=2*(by*bz-bw*bx)*s,m10=(1-2*(bx*bx+by*by))*s
+    m[k]=m0;m[k+1]=m1;m[k+2]=m2;m[k+3]=0;m[k+4]=m4;m[k+5]=m5;m[k+6]=m6;m[k+7]=0;m[k+8]=m8;m[k+9]=m9;m[k+10]=m10;m[k+11]=0
+    m[k+12]=x-m0*rx-m4*ry-m8*rz;m[k+13]=y-m1*rx-m5*ry-m9*rz;m[k+14]=z-m2*rx-m6*ry-m10*rz;m[k+15]=1
+   })
    skeleton.boneTexture.needsUpdate=true
   }
  }

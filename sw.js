@@ -17,7 +17,8 @@ const keep = async (request, answer) => {
 }
 async function fresh(e, url) {
   const saved = await caches.match(url.origin + url.pathname, {cacheName: STORE})
-  const asked = fetch(e.request).then(answer => { e.waitUntil(keep(new Request(url.origin + url.pathname), answer.clone())); return answer })
+  // Checked with the server every time. Otherwise the browser reuses its own copy for ten minutes.
+  const asked = fetch(url.href, {cache: 'no-cache', credentials: 'same-origin'}).then(answer => { e.waitUntil(keep(new Request(url.origin + url.pathname), answer.clone())); return answer })
   if (!saved) return asked
   asked.catch(() => {})
   // Four seconds is long enough for a new version to arrive on most connections.

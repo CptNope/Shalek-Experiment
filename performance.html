@@ -117,6 +117,8 @@ h1{font-size:clamp(34px,4.6vw,54px);line-height:1.04;font-weight:800;margin:0 0 
 <tr><td>Whole frame, median of four runs</td><td>38.5 ms</td><td>29.5 ms</td></tr>
 </tbody></table>
 <p>The whole-frame test makes the script and the graphics chip wait for each other, so it reads slower than the page runs. Sixty frames per second needs graphics time under 16.7 ms. The ground of the islands is also drawn in 20 fewer pieces per frame.</p>
+<p>On the live site the same laptop used to run the whole map at 32 to 47 frames per second at high quality or below, and kept dropping to lighter pictures. With this change it held full quality for 40 seconds at 41 to 51 frames per second.</p>
+<p>Two more changes followed. Posing everyone on the map takes 0.22 ms in place of 0.50, and people far away are posed about 8 times a second unless they are walking, riding or waving. A third idea, telling the graphics driver about each shape only once, cut a third of the calls per frame but made no measurable difference on the laptop.</p>
 <h3 style="margin-top:34px">Portraits appear at once, and downloads are smaller</h3>
 <p>On the laptop used for testing, a portrait took 2.2 seconds or more to open, nearly all of it downloading. Now the light model of the same person, already on the map, stands on the stage straight away and moves the same way. The full portrait replaces it when it arrives. The people next in line are fetched in advance, except on slow or data-saving connections.</p>
 <table><thead><tr><th>Slow connection (250 KB per second)</th><th>Before</th><th>Now</th></tr></thead><tbody>

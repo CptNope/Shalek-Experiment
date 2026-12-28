@@ -497,7 +497,7 @@ function detail(far){
 function rough(){
  if(rough.done)return;rough.done=true
  const made=new Map
- for(const l of lod){if(!made.has(l[1]))made.set(l[1],lighter(l[1],.8,.4));if(triangles(made.get(l[1]))>7)l[3]=made.get(l[1])}
+ for(const l of lod){const of=l[1].userData.of||l[1];if(!made.has(of))made.set(of,lighter(of,.8,.4));if(triangles(made.get(of))>7)l[3]=l[1].userData.of?shell(made.get(of)):made.get(of)}
 }
 function pack(g){
  for(let m of materials){
@@ -2901,7 +2901,7 @@ function frame(now){
  // People keep moving every frame up close; from far away slower devices refresh them less often.
  // Lighter modes refresh a few people each frame instead of everyone at once,
  // so the work is even and no single frame is held up.
- const small=zoom<1.75&&min(W,H)<520&&(handheld||pace.level>0),every=crisp||steady?0:small?120:zoom>1.75?[handheld?30:0,30,33,50,60][pace.level]:[handheld?60:33,60,80,110,140][pace.level]
+ const small=zoom<1.75&&min(W,H)<520&&(handheld||pace.level>0),every=crisp||steady?0:small?120:zoom>1.75?[handheld?30:0,30,33,50,60][pace.level]:[120,120,120,130,140][pace.level]
  team.draw(time,null,aim,w*2,max(1,H/W/.66),{tiny:(small||pace.level>=4)&&!crisp,shadows:pace.now.shadow<1e4,share:every?ms/every:1})
  scene.updateMatrixWorld()
  for(const {mesh,parts} of crews){
@@ -2974,6 +2974,17 @@ stills.forEach((o,i)=>{
   for(const o of list){o.removeFromParent();o.geometry.dispose()}
   scene.add(mesh);mesh.updateMatrixWorld()
  }
+}
+// three.js remembers one buffer layout per shape and paint. Groups that share a shape would replace each
+// other's layout on every draw, so each gets a shell of its own round the same shared data.
+function shell(g){
+ const s=new T.BufferGeometry(),of=g.userData.of||g;s.userData.of=of;s.index=of.index;Object.assign(s.attributes,of.attributes);s.groups=of.groups;s.drawRange=of.drawRange
+ if(!of.boundingSphere)of.computeBoundingSphere();s.boundingSphere=of.boundingSphere;return s
+}
+for(const l of lod){l[1]=shell(l[1]);l[2]=shell(l[2]);if(l[3])l[3]=shell(l[3])}
+{
+ const swaps=new Map(lod.map(l=>[l[0],l]))
+ scene.traverse(o=>{if(!o.isInstancedMesh||o.userData.near)return;const l=swaps.get(o);o.geometry=l?[l[1],l[2],l[3]||l[2]].find(s=>s.userData.of===(o.geometry.userData.of||o.geometry)):shell(o.geometry)})
 }
 // Flat see-through paint needs one pass. Drawing back then front would also
 // make three.js check the material again twice in every frame.
