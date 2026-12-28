@@ -978,5 +978,5 @@ export function makeTeam(scene,paper=null){
   try{const f=await makeTownsfolk(await file,all,figurePaint,stature);for(const a of all)a.posed=-1;scene.add(f.mesh);folk=f}
   finally{waiting=false;cast='';runShade.visible=true}
  }
- return {arrive,groups,all,greet,draw,studio,camera,poseCamera,figurePaint}
+ return {arrive,likeness:id=>folk?.likeness(id,figurePaint),viewOf:id=>folk?.viewOf(id),groups,all,greet,draw,studio,camera,poseCamera,figurePaint}
 }

@@ -1,6 +1,6 @@
 # How the portraits are made
 
-Each portrait in `src/people/` starts from one flat drawing and ends as a small animated figure. File names are drawing numbers, the same ones `#portrait-8` uses. The browser downloads a figure the first time someone opens it. While it loads, the stage shows a note. Only if it fails does a simple hand-built figure stand in.
+Each portrait in `src/people/` starts from one flat drawing and ends as a small animated figure. File names are drawing numbers, the same ones `#portrait-8` uses. The browser downloads a figure the first time someone opens it. While it loads, the light model of the same person from the team file stands in.
 
 ## Steps
 
@@ -106,3 +106,5 @@ The bake fits the original drawing to each head, tests which surfaces are visibl
 - Jeff's racket has a solid face, and Tammy's leash ends in the air.
 - Some neck edges are slightly ragged up close.
 - On the core body, Jim's and Sonny's hip hands sit slightly too far forward, and Alex's sunglasses stand out a little from the side.
+
+The page downloads the copies in `src/small/`. Run `python3 tools/shrink.py` after changing any file in `src/people`, `src/areas` or `src/crowds`; `npm test` fails if a copy is out of date.

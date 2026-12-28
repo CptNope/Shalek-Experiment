@@ -1,15 +1,15 @@
 // Blender sculpts of the tumour, stromal tissue and lava. See landmarks.py.
 import * as T from 'three'
 import data from './landmarks.json'
+import {numbers} from './pack.mjs'
 
-const bytes=s=>Uint8Array.from(atob(s),c=>c.charCodeAt(0))
 export function decode({lo,span,p,i,...extra}){
- const q=new Uint16Array(bytes(p).buffer),v=new Float32Array(q.length)
+ const q=numbers(p,Uint16Array),v=new Float32Array(q.length)
  for(let k=0;k<v.length;k++)v[k]=lo[k%3]+q[k]/65535*span
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.BufferAttribute(v,3))
- geo.setIndex(new T.BufferAttribute(new Uint16Array(bytes(i).buffer),1))
- for(const k in extra)geo.setAttribute(k,new T.BufferAttribute(bytes(extra[k]),1,true))
+ geo.setIndex(new T.BufferAttribute(numbers(i,Uint16Array),1))
+ for(const k in extra)geo.setAttribute(k,new T.BufferAttribute(numbers(extra[k],Uint8Array),1,true))
  geo.computeVertexNormals();return geo
 }
 const sphere=decode(data.sphere),bead=new T.IcosahedronGeometry(1,1)

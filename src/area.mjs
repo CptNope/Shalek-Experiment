@@ -3,10 +3,13 @@
 // The ground is the drawing itself laid flat; buildings, trees and cells stand on it.
 import * as T from 'three'
 import {makeCrowd} from './crowd.mjs'
+import {openSmall,pictureType} from './pack.mjs'
 
 const V=(x,y,z)=>new T.Vector3(x,y,z),{sin,cos,PI,max,min,abs}=Math
 const kinds={p:Uint16Array,n:Int8Array,u:Uint16Array,i:Uint16Array,c:Uint8Array}
 export function open(buffer){
+ const small=openSmall(buffer)
+ if(small)return {head:small.head,models:small.head.models.map(m=>Object.fromEntries(Object.keys(kinds).filter(k=>k in m).map(k=>[k,small.lists[m[k]]]))),pictures:small.head.pictures.map(i=>small.lists[i])}
  const size=new DataView(buffer).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,size)))
  const piece=([at,n],kind)=>new kind(buffer,4+size+at,n)
  return {head,models:head.models.map(m=>Object.fromEntries(Object.entries(kinds).filter(([k])=>m[k]).map(([k,kind])=>[k,piece(m[k],kind)]))),pictures:head.pictures.map(p=>piece(p,Uint8Array))}
@@ -21,12 +24,11 @@ export function route(points,back){
  return {long,place:(d,to)=>curve.getPointAt(min(1,max(0,at(d)/long)),to),along:at}
 }
 async function picture(bytes){
- const map=new T.Texture(await createImageBitmap(new Blob([bytes],{type:'image/webp'}),{imageOrientation:'flipY'}))
+ const map=new T.Texture(await createImageBitmap(new Blob([bytes],{type:pictureType(bytes)}),{imageOrientation:'flipY'}))
  map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;map.needsUpdate=true
  return map
 }
-// `people` is the file with the team that stands here. The place works without it.
-export async function makeArea(buffer,people){
+export async function makeArea(buffer){
  const lit=[],{head,models,pictures}=open(buffer),maps=await Promise.all(pictures.map(picture)),at=grounded(head)
  const plain=[],dusk=new T.Color,deepSea=new T.Color('#08285a'),world=new T.Scene(),camera=new T.OrthographicCamera(-1,1,1,-1,.1,80),moving=[],own=[...maps],clock={value:0}
  const keep=x=>{own.push(x);return x}
@@ -125,11 +127,13 @@ export async function makeArea(buffer,people){
   const g=new T.Mesh(geo,[wash,side]);world.add(g)
   moving.push((dt,t)=>{const s=sin(t*.7+c.beat)*.045;g.position.set(mid.x+sin(t*.13+c.beat)*c.roam,(c.lift||0)+.004,mid.y+cos(t*.11+c.beat*2)*c.roam*.6);g.scale.set(1+s,1+.18*sin(t*.7+c.beat+1),1-s)})
  }
- const crowd=people&&await makeCrowd(people,head).catch(e=>{console.warn('The team could not be drawn in this place.',e)});if(crowd){world.add(crowd.group);own.push(crowd)}
+ // The team that stands here comes in a file of its own, and joins whenever that arrives.
+ let crowd=null,gone=false
+ async function join(people){const c=await makeCrowd(people,head);if(gone){c.dispose();return}crowd=c;world.add(c.group);own.push(c)}
  const view={yaw:0,pitch:head.el,zoom:1,x:0,z:0},goal={...view},card=[-1,-1]
  let settled=false
  return {
-  world,camera,view,goal,crowd,size:[wide,deep],el:head.el,
+  world,camera,view,goal,join,get crowd(){return crowd},size:[wide,deep],el:head.el,
   home(now){Object.assign(goal,{yaw:0,pitch:head.el,zoom:1,x:0,z:0});if(now)Object.assign(view,goal)},
   still:()=>settled&&Object.keys(view).every(k=>abs(view[k]-goal[k])<2e-4),
   // Moves everything on by dt seconds and frames the scene. `room` is the part of the screen kept clear for the info card.
@@ -153,6 +157,6 @@ export async function makeArea(buffer,people){
    world.background.copy(sea).lerp(deepSea,night);sky.color.copy(dusk);lamp.intensity=.75*(1-night*.75)
    return 2*w
   },
-  dispose(){for(const o of own)o.dispose?.()}
+  dispose(){gone=true;for(const o of own)o.dispose?.()}
  }
 }

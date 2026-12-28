@@ -3,15 +3,36 @@
 // breathes, shifts weight and greets by themselves, with the movement of the portraits.
 import * as T from 'three'
 import {motion} from './portrait-body.mjs'
+import {openSmall,pictureType} from './pack.mjs'
 
 const V=(x,y,z)=>new T.Vector3(x,y,z),types={p:Uint16Array,n:Int8Array,u:Uint16Array,b:Uint8Array,w:Uint8Array,i:Uint16Array,t:Uint8Array}
 export function openCrowd(buffer){
+ const small=openSmall(buffer)
+ if(small)return {head:small.head,parts:Object.fromEntries(Object.entries(small.head.parts).map(([k,i])=>[k,small.lists[i]]))}
  const size=new DataView(buffer).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,size)))
  return {head,parts:Object.fromEntries(Object.entries(head.parts).map(([k,[at,n]])=>[k,new types[k](buffer,4+size+at,n)]))}
 }
+// One person out of a team file, ready for the portrait stage. It stands in, already moving,
+// until the full portrait arrives. `each` is how many joints each point follows.
+function likeness({head,parts},map,id,paint,view){
+ const at=head.people.findIndex(p=>p.id===id);if(at<0)return
+ const a=head.people[at],n=a.count,each=parts.w.length/(parts.p.length/3);let from=0;for(let i=0;i<at;i++)from+=head.people[i].count
+ const p=new Float32Array(n*3),b=new Uint8Array(n*4),w=new Uint8Array(n*4),index=[]
+ for(let i=0;i<n;i++){for(let c=0;c<3;c++)p[i*3+c]=a.lo[c]+parts.p[(from+i)*3+c]/65535*a.span;for(let c=0;c<each;c++){b[i*4+c]=parts.b[(from+i)*each+c];w[i*4+c]=parts.w[(from+i)*each+c]}}
+ for(const i of parts.i)if(i>=from&&i<from+n)index.push(i-from)
+ const geo=new T.BufferGeometry(),list=[],own={},rest={};geo.setIndex(index)
+ geo.setAttribute('position',new T.BufferAttribute(p,3));geo.setAttribute('normal',new T.BufferAttribute(parts.n.slice(from*3,(from+n)*3),3,true));geo.setAttribute('uv',new T.BufferAttribute(parts.u.slice(from*2,(from+n)*2),2,true))
+ geo.setAttribute('skinIndex',new T.BufferAttribute(b,4));geo.setAttribute('skinWeight',new T.BufferAttribute(w,4,true))
+ for(const [name,parent,x,y,z,tx,ty,tz] of a.bones){
+  const o=new T.Bone(),up=a.bones[parent];o.position.set(x-(up?.[2]||0),y-(up?.[3]||0),z-(up?.[4]||0));if(up)list[parent].add(o)
+  list.push(o);own[name]=o;rest[name]={at:V(x,y,z),to:V(tx-x,ty-y,tz-z)}
+ }
+ const mesh=new T.SkinnedMesh(geo,paint({map}));mesh.add(list[0]);mesh.updateMatrixWorld(true);mesh.bind(new T.Skeleton(list));mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true
+ return {mesh,view:view??a.view??.5,face:[rest.head.at.x+rest.head.to.x,rest.head.at.z+rest.head.to.z],move:motion(own,rest,a.hello),dispose(){geo.dispose();mesh.material.dispose();mesh.skeleton.dispose()}}
+}
 // `size`, `unit` and `el` describe the drawing the place was read from.
 export async function makeCrowd(buffer,{size:[wide,deep],unit,el}){
- const {head,parts}=openCrowd(buffer),n=parts.p.length/3,p=new Float32Array(n*3),joints=new Uint16Array(n*4),bones=[],inverses=[],people=[]
+ const file=openCrowd(buffer),{head,parts}=file,n=parts.p.length/3,p=new Float32Array(n*3),joints=new Uint16Array(n*4),bones=[],inverses=[],people=[]
  const tall=head.high/Math.cos(el)*unit,spot=(u,v,e=0)=>V((u-wide/2)*unit,e/Math.cos(el)*unit,(v+e-deep/2)*unit/Math.sin(el))
  const all=new T.Group()
  let from=0
@@ -38,7 +59,7 @@ export async function makeCrowd(buffer,{size:[wide,deep],unit,el}){
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.BufferAttribute(p,3));geo.setAttribute('normal',new T.BufferAttribute(parts.n,3,true));geo.setAttribute('uv',new T.BufferAttribute(parts.u,2,true))
  geo.setAttribute('skinIndex',new T.BufferAttribute(joints,4));geo.setAttribute('skinWeight',new T.BufferAttribute(parts.w,4,true));geo.setIndex(new T.BufferAttribute(parts.i,1))
- const map=new T.Texture(await createImageBitmap(new Blob([parts.t],{type:'image/webp'}),{imageOrientation:'flipY'}));map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;map.needsUpdate=true
+ const map=new T.Texture(await createImageBitmap(new Blob([parts.t],{type:pictureType(parts.t)}),{imageOrientation:'flipY'}));map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;map.needsUpdate=true
  const cloth=new T.MeshLambertMaterial({map}),mesh=new T.SkinnedMesh(geo,cloth),skeleton=new T.Skeleton(bones,inverses);mesh.bind(skeleton,new T.Matrix4());mesh.frustumCulled=false
  // A soft shadow under each pair of feet.
  const round=new T.CircleGeometry(1,20);round.rotateX(-Math.PI/2)
@@ -48,7 +69,7 @@ export async function makeCrowd(buffer,{size:[wide,deep],unit,el}){
  const next=V(),point=V(),down=V(0,1,0)
  let turn=0
  return {
-  group:all,people,
+  group:all,people,likeness:(id,paint,view)=>likeness(file,map,id,paint,view),
   greet(t){people.forEach((a,i)=>a.helloAt=t+.9+i*.16)},
   hello(a,t){if(t-a.helloAt>3.6)a.helloAt=t},
   // `share` 2 moves every other person each frame, for slower machines.
@@ -82,7 +103,7 @@ export async function makeCrowd(buffer,{size:[wide,deep],unit,el}){
 // The same people on the islands, lighter still. `all` lists everyone standing on the map; those
 // drawn in two places share one shape. The whole team is again one mesh and one skeleton.
 export async function makeTownsfolk(buffer,all,paint,tall){
- const {head,parts}=openCrowd(buffer),kinds={},folk=new Map,bones=[],inverses=[]
+ const file=openCrowd(buffer),{head,parts}=file,kinds={},folk=new Map,bones=[],inverses=[]
  let from=0,start=0,points=0,corners=0
  for(const k of head.people){
   let end=start;while(end<parts.i.length&&parts.i[end]<from+k.count)end++
@@ -111,14 +132,14 @@ export async function makeTownsfolk(buffer,all,paint,tall){
  const geo=new T.BufferGeometry()
  geo.setAttribute('position',new T.BufferAttribute(p,3));geo.setAttribute('normal',new T.BufferAttribute(n,3,true));geo.setAttribute('uv',new T.BufferAttribute(u,2,true))
  geo.setAttribute('skinIndex',new T.BufferAttribute(b,4));geo.setAttribute('skinWeight',new T.BufferAttribute(w,4,true));geo.setIndex(new T.BufferAttribute(index,1))
- const map=new T.Texture(await createImageBitmap(new Blob([parts.t],{type:'image/webp'}),{imageOrientation:'flipY'}));map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;map.needsUpdate=true
+ const map=new T.Texture(await createImageBitmap(new Blob([parts.t],{type:pictureType(parts.t)}),{imageOrientation:'flipY'}));map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=4;map.needsUpdate=true
  const cloth=paint({map});cloth.emissive.multiplyScalar(.3)
  const mesh=new T.SkinnedMesh(geo,cloth),skeleton=new T.Skeleton(bones,inverses);mesh.bind(skeleton,new T.Matrix4());mesh.frustumCulled=false;mesh.castShadow=mesh.receiveShadow=true
  skeleton.computeBoneTexture()
  skeleton.update=()=>{} // only the people who moved are worked out, in pose()
  const joint=new T.Matrix4()
  return {
-  mesh,triangles:corners/3,
+  mesh,triangles:corners/3,viewOf:id=>kinds[id].view,likeness:(id,paint)=>likeness(file,map,id,paint),
   // `a.root` already stands where the person is on the map.
   pose(a,t){
    const f=folk.get(a),{root,own}=f,beat=a.id*7.3+a.slot*2.9

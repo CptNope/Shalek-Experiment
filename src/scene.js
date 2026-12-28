@@ -1,4 +1,5 @@
 import {makeTeam} from './team.mjs'
+import {inflate} from './pack.mjs'
 import {keepStillShadows} from './still-shadows.mjs'
 import {cetacean, sealRoute, fishRoute, rayRoute, turtleRoute, turtleBeat, swimPose} from './marine-motion.mjs'
 import {makePace,levels} from './pace.mjs'
@@ -2412,6 +2413,7 @@ locations.forEach(([label,x,y,z],i)=>{
  b.innerHTML='<b>'+(i+1)+'</b>'+label
  menu.append(b);$('pins').append(pin);pins.push(pin)
  b.onclick=pin.onclick=()=>visit(i)
+ for(const o of [b,pin])for(const k of ['pointerenter','focus','pointerdown'])o.addEventListener(k,()=>early(areaFiles[i]),{once:true})
 })
 const toggle=document.createElement('button');toggle.className='rule';menu.append(toggle)
 const report=document.createElement('a');report.href='https://cptnope.github.io/Shalek-Experiment/performance.html';report.innerHTML=icon('M4 20V11m8 9V4m8 16v-6')+'Performance report';menu.append(report)
@@ -2438,24 +2440,46 @@ $('swap').onclick=()=>fly(1-following)
 followUI()
 // Places drawn in detail on the lab's site. Each opens as its own scene after the map flies there.
 const areaFiles=AREAFILES,crowdFiles=CROWDFILES
-const fetchFile=async url=>url.startsWith('data:')?Uint8Array.from(atob(url.slice(url.indexOf(',')+1)),c=>c.charCodeAt(0)).buffer:fetch(url).then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()})
-if(crowdFiles.map)team.arrive(fetchFile(crowdFiles.map)).then(()=>{dirty=true},e=>{console.warn('The team on the map could not load, so simple figures stand in.',e);dirty=true})
+const fetchFile=async url=>inflate(url.startsWith('data:')?Uint8Array.from(atob(url.slice(url.indexOf(',')+1)),c=>c.charCodeAt(0)).buffer:await fetch(url).then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()}))
 let place=null,placeAt=-1,placeAsk=0
+// The small files hold AVIF pictures. A browser that cannot read those gets the originals instead.
+let originals=false
+const link=navigator.connection,thrifty=link?.saveData||/2g/.test(link?.effectiveType),ahead=new Map
+const source=url=>originals?url.replace('src/small/','src/').replace(/\?.*/,''):url
+// Fetch something the visitor is likely to open next, while the line is quiet.
+function early(url){
+ if(!url||thrifty||url.startsWith('data:')||ahead.has(url))return
+ const bytes=fetchFile(source(url));bytes.catch(()=>ahead.delete(url));ahead.set(url,bytes)
+ if(ahead.size>6)ahead.delete(ahead.keys().next().value)
+}
+async function load(url,make){
+ try{const bytes=ahead.get(url)||fetchFile(source(url));ahead.delete(url);return await make(await bytes)}
+ catch(e){if(originals||!/InvalidState|Encoding/.test(e.name)||!url.includes('src/small/'))throw e;originals=true;return make(await fetchFile(source(url)))}
+}
+if(crowdFiles.map)load(crowdFiles.map,bytes=>team.arrive(bytes)).then(()=>{
+ dirty=true
+ // Prepare the portrait paint now, so the first portrait opens without a hitch.
+ const warm=()=>{const f=team.likeness(0);if(!f)return;f.mesh.visible=true;team.studio.add(f.mesh);(gfx.compileAsync?.(team.studio,team.camera)||Promise.resolve()).catch(()=>{}).then(()=>{f.mesh.visible=false})}
+ window.requestIdleCallback?requestIdleCallback(warm,{timeout:4000}):setTimeout(warm,1500)
+},e=>{console.warn('The team on the map could not load, so simple figures stand in.',e);dirty=true})
 const veil=(on,then)=>{const v=$('veil');v.classList.toggle('on',on);if(then)setTimeout(then,matchMedia('(prefers-reduced-motion: reduce)').matches?0:240)}
 function leavePlace(){placeAsk++;if(place){place.dispose();place=null;gfx.renderLists.dispose()}placeAt=-1;veil(false);dirty=true;shadowTime=-1e9;document.body.classList.remove('inPlace');$('toMap').hidden=$('about').hidden=true}
 async function openPlace(i){
  const url=areaFiles[i],ask=++placeAsk;if(!url)return
  const since=performance.now()
  try{
-  const people=crowdFiles[i]&&fetchFile(crowdFiles[i]).catch(e=>{console.warn('The team of this place could not load.',e)})
-  const next=await makeArea(await fetchFile(url),await people)
+  const next=await load(url,bytes=>{early(crowdFiles[i]);return makeArea(bytes)}) // the place first, then its people
+  if(crowdFiles[i])load(crowdFiles[i],bytes=>next.join(bytes)).then(()=>{
+   if(place!==next)return
+   dirty=true;next.crowd?.greet(time);early(figures[team.groups[i][0].id])
+  },e=>{console.warn('The team of this place could not load.',e)})
   await new Promise(done=>setTimeout(done,max(0,850-(performance.now()-since)))) // the map finishes flying in first
   if(ask!==placeAsk){next.dispose();return}
   veil(true,async()=>{
    if(ask!==placeAsk){next.dispose();return}
    if(gfx.compileAsync)await gfx.compileAsync(next.world,next.camera).catch(()=>{})
    if(ask!==placeAsk){next.dispose();return}
-   place?.dispose();place=next;placeAt=i;dirty=true;place.crowd?.greet(time);document.body.classList.add('inPlace');$('toMap').hidden=false;requestAnimationFrame(()=>requestAnimationFrame(()=>veil(false)))
+   place?.dispose();place=next;placeAt=i;dirty=true;place.crowd?.greet(time);if(place.crowd)early(figures[team.groups[i][0].id]);document.body.classList.add('inPlace');$('toMap').hidden=false;requestAnimationFrame(()=>requestAnimationFrame(()=>veil(false)))
   })
  }catch(e){console.warn('The detailed view could not load, so the map stays.',e)}
 }
@@ -2547,13 +2571,21 @@ function setPortraitZoom(value){
 $('faceZoom').onclick=()=>setPortraitZoom(portraitTarget<.5?1:0)
 // Figures made from the drawings, fetched the first time each person is opened.
 const figures=FIGURES
-const awaitFigure=()=>$('profiles').classList.toggle('waiting',!!selectedPerson?.loading)
+const awaitFigure=()=>$('profiles').classList.toggle('waiting',!!selectedPerson?.loading&&!selectedPerson.figure)
+// Full portraits are large in memory, so only the last few stay ready to show.
+const recent=[]
+function letGo(actor){actor.figure?.mesh.removeFromParent();actor.figure?.dispose();actor.figure=null}
 async function fetchFigure(actor){
  const url=figures[actor.id];if(!url||actor.asked)return
- actor.asked=true;actor.loading=Infinity // the stage stays empty until the portrait arrives
+ actor.asked=true;actor.loading=Infinity
+ // The light model of the same person stands in, already moving, until the portrait arrives.
+ letGo(actor);actor.figure=place?.crowd?.likeness(actor.id,team.figurePaint,team.viewOf(actor.id))||team.likeness(actor.id)||null
  try{
-  const bytes=url.startsWith('data:')?Uint8Array.from(atob(url.slice(url.indexOf(',')+1)),c=>c.charCodeAt(0)).buffer:await fetch(url).then(r=>{if(!r.ok)throw Error(r.status);return r.arrayBuffer()})
-  actor.figure=await figure(bytes,team.figurePaint);actor.helloAt=time+.45
+  const full=await load(url,bytes=>figure(bytes,team.figurePaint));gfx.initTexture(full.map)
+  if(!actor.figure)actor.helloAt=time+.45
+  letGo(actor);actor.figure=full;recent.push(actor)
+  while(recent.length>6){const old=recent.findIndex(a=>a!==selectedPerson),[gone]=recent.splice(old,1);letGo(gone);gone.asked=false}
+  if(actor===selectedPerson){const group=roster(actor),at=group.findIndex(a=>a.id===actor.id);for(const step of [1,-1]){const near=group[(at+step+group.length)%group.length];if(!near.asked)early(figures[near.id])}}
  }catch(e){console.warn('Portrait of '+actor.name+' could not load, so a simple figure stands in.',e);actor.asked=false}
  actor.loading=0;dirty=true;awaitFigure()
 }
@@ -2666,7 +2698,7 @@ function slidePlace(x,y){
 canvas.onpointerdown=e=>{pressAt=!touches.size&&e.button===0?{x:e.clientX,y:e.clientY}:null;canvas.setPointerCapture(e.pointerId);touches.set(e.pointerId,e);if(touches.size===2)dist=gap()}
 canvas.onpointermove=e=>{
  const a=touches.get(e.pointerId)
- if(!a){canvas.style.cursor=hitTest(e.clientX,e.clientY)?'pointer':'grab';return}
+ if(!a){const over=hitTest(e.clientX,e.clientY);canvas.style.cursor=over?'pointer':'grab';if(over&&!over.asked)early(figures[over.id]);return}
  if(pressAt&&hypot(pressAt.x-e.clientX,pressAt.y-e.clientY)>6)pressAt=null
  if(selectedPerson){
   if(touches.size===2){

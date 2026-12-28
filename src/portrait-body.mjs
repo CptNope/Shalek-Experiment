@@ -1,12 +1,15 @@
 // Portrait figures made from the drawings. Each file holds a small mesh, its
 // texture and joint positions; every person shares the movement below.
 import * as T from 'three'
+import {openSmall,pictureType} from './pack.mjs'
 
 const V=(x,y,z)=>new T.Vector3(x,y,z)
 const ease=x=>{x=Math.min(1,Math.max(0,x));return x*x*(3-2*x)}
 const types={p:Uint16Array,n:Int8Array,u:Uint16Array,b:Uint8Array,w:Uint8Array,i:Uint16Array,ep:Uint16Array,ec:Uint8Array,ei:Uint16Array,t:Uint8Array}
 
 export function unpack(buffer){
+ const small=openSmall(buffer)
+ if(small)return {head:small.head,parts:Object.fromEntries(Object.entries(small.head.parts).map(([k,i])=>[k,small.lists[i]]))}
  const size=new DataView(buffer).getUint32(0,true),head=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,size))),parts={}
  for(const [k,[at,n]] of Object.entries(head.parts))parts[k]=new types[k](buffer,4+size+at,n)
  return {head,parts}
@@ -18,7 +21,7 @@ export async function figure(buffer,paint){
  geo.setAttribute('normal',new T.BufferAttribute(parts.n,3,true));geo.setAttribute('uv',new T.BufferAttribute(parts.u,2,true))
  geo.setAttribute('skinIndex',new T.BufferAttribute(parts.b,4));geo.setAttribute('skinWeight',new T.BufferAttribute(parts.w,4,true))
  geo.setIndex(new T.BufferAttribute(parts.i,1))
- const map=new T.Texture(await createImageBitmap(new Blob([parts.t],{type:'image/webp'}),{imageOrientation:'flipY'}))
+ const map=new T.Texture(await createImageBitmap(new Blob([parts.t],{type:pictureType(parts.t)}),{imageOrientation:'flipY'}))
  map.flipY=false;map.colorSpace=T.SRGBColorSpace;map.anisotropy=8;map.needsUpdate=true
  // Bones keep the world's axes at rest, so one set of movements suits every stance.
  const bones={},list=[],rest={}
@@ -33,7 +36,7 @@ export async function figure(buffer,paint){
   g.setAttribute('position',new T.BufferAttribute(place(parts.ep),3));g.setAttribute('color',new T.BufferAttribute(c,3));g.setIndex(new T.BufferAttribute(parts.ei,1));g.computeVertexNormals()
   const extra=new T.Mesh(g,paint({vertexColors:true})),bone=list[head.extraBone];g.translate(...rest[bone.name].at.toArray().map(v=>-v));extra.castShadow=true;extra.frustumCulled=false;bone.add(extra)
  }
- return {mesh,view:head.view,face:[rest.head.at.x+rest.head.to.x,rest.head.at.z+rest.head.to.z],move:motion(bones,rest,head.hello),dispose(){geo.dispose();map.dispose();mesh.material.dispose()}}
+ return {mesh,map,view:head.view,face:[rest.head.at.x+rest.head.to.x,rest.head.at.z+rest.head.to.z],move:motion(bones,rest,head.hello),dispose(){mesh.traverse(o=>{if(o.isMesh){o.geometry.dispose();o.material.dispose()}});mesh.skeleton.dispose();map.dispose()}}
 }
 
 export function motion(bones,rest,hello_){
