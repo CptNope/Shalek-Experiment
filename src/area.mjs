@@ -43,16 +43,17 @@ export async function makeArea(buffer,cover=.45){
  const land=new T.Mesh(keep(new T.PlaneGeometry(wide,deep)),ground);land.rotation.x=-PI/2;world.add(land)
  // Past the edges of the drawing the scene carries on, mirrored and soon out of focus, so nothing looks sliced off.
  // It starts as the bare ground; `surround` swaps in a snapshot of the finished scene.
- const around=flat({map:maps[0]}),far=9,near={value:0};around.customProgramCacheKey=()=>'around'+cover
+ const around=flat({map:maps[0]}),far=9,near={value:0};around.customProgramCacheKey=()=>'around'
+ // Alpha 0 tells the outline pass to draw no ink here.
  around.onBeforeCompile=s=>{s.uniforms.near=near;s.fragmentShader='uniform float near;\n'+s.fragmentShader.replace('#include <map_fragment>',`
   const vec2 low=vec2(.006),high=vec2(.994,.966); // it begins just inside the edge, where models were cut to the drawing
   vec2 part=(vMapUv-low)/(high-low),off=max(abs(part-.5)-.5,0.);float gone=length(off*vec2(1.,.75));
   if(gone==0.)discard;
-  gl_FragDepth=gl_FragCoord.z-near*smoothstep(0.,${(cover*.06).toFixed(4)},gone);
+  gl_FragDepth=gl_FragCoord.z-near*smoothstep(0.,.004,gone);
   vec2 back=mix(low,high,1.-abs(mod(part,2.)-1.)),wide=vec2(.6,1.);float blur=min(4.2,gone*66.),r=exp2(blur)*.0006;
   vec4 soft=textureLod(map,back,blur)*.28;
   for(int i=0;i<6;i++){float a=float(i)*1.0472+.4;soft+=textureLod(map,back+r*wide*vec2(cos(a),sin(a)),blur)*.12;}
-  diffuseColor*=mix(soft,textureLod(map,vec2(.5),8.),min(.55,gone*1.1));`)}
+  diffuseColor*=mix(soft,textureLod(map,vec2(.5),8.),min(.55,gone*1.1));`).replace('#include <dithering_fragment>','gl_FragColor.a=0.;')}
  const beyond=new T.Mesh(keep(new T.PlaneGeometry(wide*far,deep*far)),around);beyond.rotation.x=-PI/2;beyond.position.y=.004;beyond.renderOrder=1
  for(let i=0,uv=beyond.geometry.attributes.uv;i<uv.count;i++)uv.setXY(i,(uv.getX(i)-.5)*far+.5,(uv.getY(i)-.5)*far+.5)
  world.add(beyond)

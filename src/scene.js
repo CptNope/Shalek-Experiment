@@ -2368,7 +2368,7 @@ const press=new T.ShaderMaterial({
     float gap=d-fdepth(p+offset*pixel*3.5);
     stain+=smoothstep(unit*7.,unit*18.,gap)*(1.-smoothstep(.5,1.7,gap));
    }
-   float pressure=clamp(.174*stroke+.062*rim+.069*stain,0.,.635)*(.902+.145*coarse);
+   float pressure=clamp(.174*stroke+.062*rim+.069*stain,0.,.635)*(.902+.145*coarse)*center.a;
    pigment=mix(pigment,pigment*vec3(.326,.301,.435)+vec3(.043,.037,.066),pressure*.674);
    pigment=mix(pigment,vec3(.99,.897,.79),.008*(1.-night));
    pigment+=((fiber-.5)*.011+(coarse-.5)*.006)*(1.-.55*night);
