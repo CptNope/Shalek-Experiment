@@ -2419,6 +2419,7 @@ locations.forEach(([label,x,y,z],i)=>{
 })
 const toggle=document.createElement('button');toggle.className='rule';menu.append(toggle)
 const report=document.createElement('a');report.href='https://cptnope.github.io/Shalek-Experiment/performance.html';report.innerHTML=icon('M4 20V11m8 9V4m8 16v-6')+'Performance report';menu.append(report)
+const made=document.createElement('a');made.href='https://cptnope.github.io/Shalek-Experiment/history.html';made.innerHTML=icon('M6 3h9l4 4v14H6zM9.5 9h3m-3 4h6m-6 4h6')+'Development log';menu.append(made)
 function markers(){toggle.innerHTML=icon('M2 12Q12 -3 22 12Q12 27 2 12ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0')+(labels?'Hide':'Show')+' map markers';$('pins').hidden=!labels||sel>=0||following>=0}
 toggle.onclick=()=>{dirty=true;labels=!labels;markers();showMenu(false)};markers()
 function followUI(){
@@ -3027,5 +3028,5 @@ function savePaint(){
  ready.then(begin,begin);setTimeout(begin,6000)
 }
 // Keep downloaded files for the next visit. Only on the published site, or with #keep when testing.
-if('serviceWorker' in navigator&&(/\.github\.io$/.test(location.hostname)||location.hash==='#keep')&&!location.pathname.endsWith('/performance.html'))
+if('serviceWorker' in navigator&&(/\.github\.io$/.test(location.hostname)||location.hash==='#keep')&&!/\/(performance|history)\.html$/.test(location.pathname))
  addEventListener('load',()=>setTimeout(()=>navigator.serviceWorker.register('sw.js').catch(()=>{}),3000))

@@ -8,6 +8,8 @@ An interactive Three.js interpretation of the [Shalek Lab homepage](https://shal
 
 **[Read the performance report](https://cptnope.github.io/Shalek-Experiment/performance.html)** for every optimization with its before and after numbers, and the AI models used.
 
+**[Read the development log](https://cptnope.github.io/Shalek-Experiment/history.html)** for the history of the map, change by change, with pictures of it at eight points along the way.
+
 | | Before | Now |
 |---|---|---|
 | Download, compressed | 6.02 MB | 1.40 MB |
