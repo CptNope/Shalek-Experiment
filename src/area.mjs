@@ -43,20 +43,25 @@ export async function makeArea(buffer,cover=.45){
  const land=new T.Mesh(keep(new T.PlaneGeometry(wide,deep)),ground);land.rotation.x=-PI/2;world.add(land)
  // Past the edges of the drawing the scene carries on, mirrored and soon out of focus, so nothing looks sliced off.
  // It starts as the bare ground; `surround` swaps in a snapshot of the finished scene.
- const around=flat({map:maps[0]}),far=9,near={value:0};around.customProgramCacheKey=()=>'around'
+ const around=flat({map:maps[0]}),far=9,near={value:0},turned={value:0},above={value:maps[0]};around.customProgramCacheKey=()=>'around'
  // Alpha 0 tells the outline pass to draw no ink here.
- around.onBeforeCompile=s=>{s.uniforms.near=near;s.fragmentShader='uniform float near;\n'+s.fragmentShader.replace('#include <map_fragment>',`
+ around.onBeforeCompile=s=>{Object.assign(s.uniforms,{near,turned,above});s.fragmentShader='uniform float near,turned;uniform sampler2D above;\n'+s.fragmentShader.replace('#include <map_fragment>',`
   const vec2 low=vec2(.006),high=vec2(.994,.966); // it begins just inside the edge, where models were cut to the drawing
   vec2 part=(vMapUv-low)/(high-low),off=max(abs(part-.5)-.5,0.);float gone=length(off*vec2(1.,.75));
   if(gone==0.)discard;
   gl_FragDepth=gl_FragCoord.z-near*smoothstep(0.,.004,gone);
   vec2 back=mix(low,high,1.-abs(mod(part,2.)-1.)),wide=vec2(.6,1.);float blur=min(4.2,gone*66.),r=exp2(blur)*.0006;
-  vec4 soft=textureLod(map,back,blur)*.28;
-  for(int i=0;i<6;i++){float a=float(i)*1.0472+.4;soft+=textureLod(map,back+r*wide*vec2(cos(a),sin(a)),blur)*.12;}
+  vec4 soft=vec4(0.);
+  for(int i=0;i<7;i++){
+   float a=float(i)*1.0472+.4,part=i==6?.28:.12;vec2 at=i==6?back:back+r*wide*vec2(cos(a),sin(a));
+   if(turned<1.)soft+=textureLod(map,at,blur)*part*(1.-turned);
+   if(turned>0.)soft+=textureLod(above,at,max(0.,blur-1.))*part*turned;
+  }
   diffuseColor*=mix(soft,textureLod(map,vec2(.5),8.),min(.55,gone*1.1));`).replace('#include <dithering_fragment>','gl_FragColor.a=0.;')}
  const beyond=new T.Mesh(keep(new T.PlaneGeometry(wide*far,deep*far)),around);beyond.rotation.x=-PI/2;beyond.position.y=.004;beyond.renderOrder=1
  for(let i=0,uv=beyond.geometry.attributes.uv;i<uv.count;i++)uv.setXY(i,(uv.getX(i)-.5)*far+.5,(uv.getY(i)-.5)*far+.5)
  world.add(beyond)
+ let shelf=0 // how high the pier's raised shore stands
  const loose=[] // moving things stay out of the snapshot
  const paint=keep(new T.MeshLambertMaterial({map:maps[1]})),spot=V(0,0,0)
  // Glass: clear face on, whiter where it curves away. Drawn after everything it covers.
@@ -77,6 +82,7 @@ export async function makeArea(buffer,cover=.45){
   const part=models[j],geo=keep(new T.BufferGeometry()),p=new Float32Array(part.p.length)
   for(let i=0;i<p.length;i++)p[i]=m.lo[i%3]+part.p[i]/65535*m.span
   geo.setAttribute('position',new T.BufferAttribute(p,3));geo.setAttribute('normal',new T.BufferAttribute(part.n,3,true));geo.setAttribute('uv',new T.BufferAttribute(part.u,2,true));geo.setIndex(new T.BufferAttribute(part.i,1))
+  if(head.water===1&&m.map&&!m.float)for(let i=1;i<p.length;i+=3)shelf=max(shelf,p[i])
   const mesh=new T.Mesh(geo,m.map?flat({map:maps[m.map]}):m.glass?glass(m.glass):m.glow?holo(m.glow):m.alive?alive():paint);world.add(mesh)
   if(m.alive)geo.setAttribute('beat',new T.BufferAttribute(part.c,1,true))
   if(m.glass||m.glow)mesh.renderOrder=m.glass?3:2
@@ -85,6 +91,8 @@ export async function makeArea(buffer,cover=.45){
    moving.push((dt,t)=>{mesh.position.y=sin(t*1.15+beat)*rise;mesh.rotation.set(sin(t*.83+beat*1.7)*sway,sin(t*.31+beat)*sway*1.4,cos(t*.97+beat)*sway)})
   }
  })
+ // Round the raised shore, a second copy at water level closes the gap under the first.
+ if(shelf){const low=new T.Mesh(beyond.geometry,around);low.rotation.x=-PI/2;low.renderOrder=2;low.visible=false;world.add(low);beyond.userData.low=low}
  // Soft round shadows for whatever moves; everything still has its shadow painted on the ground.
  const dab=keep(new T.CircleGeometry(1,24));dab.rotateX(-PI/2)
  const shade=keep(new T.MeshBasicMaterial({color:0x4a2323,transparent:true,opacity:.3,depthWrite:false}))
@@ -136,17 +144,21 @@ export async function makeArea(buffer,cover=.45){
  async function join(people){const c=await makeCrowd(people,head);if(gone){c.dispose();return}crowd=c;world.add(c.group);own.push(c)}
  const view={yaw:0,pitch:head.el,zoom:1,x:0,z:0},goal={...view},card=[-1,-1]
  let settled=false
- // Draws the finished scene once, from where the drawing was seen, for the ground beyond its edges.
+ // Draws the finished scene twice for the ground beyond its edges: as the drawing saw it, and from straight above.
+ // The first joins up exactly in the opening view, the second from every other side.
  function surround(gfx,across=1024){
-  const tall=head.size[1]*head.unit,shot=keep(new T.WebGLRenderTarget(across,Math.round(across*tall/wide),{colorSpace:T.SRGBColorSpace,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,stencilBuffer:false}))
-  const eye=new T.OrthographicCamera(-wide/2,wide/2,tall/2,-tall/2,.1,80),was=gfx.getRenderTarget(),shown=[]
-  eye.position.set(0,sin(head.el)*30,cos(head.el)*30);eye.lookAt(0,0,0)
+  const was=gfx.getRenderTarget(),shown=[]
+  const shoot=(across,tall,pitch)=>{
+   const shot=keep(new T.WebGLRenderTarget(across,Math.round(across*tall/wide),{colorSpace:T.SRGBColorSpace,generateMipmaps:true,minFilter:T.LinearMipmapLinearFilter,stencilBuffer:false})),eye=new T.OrthographicCamera(-wide/2,wide/2,tall/2,-tall/2,.1,80)
+   eye.up.set(0,0,-1);eye.position.set(0,sin(pitch)*30,cos(pitch)*30);eye.lookAt(0,0,0)
+   gfx.setRenderTarget(shot);gfx.render(world,eye);return shot.texture
+  }
   for(const f of moving)f(0,0,view)
   if(crowd)loose.push(crowd.group)
   beyond.visible=false;for(const o of loose){shown.push(o.visible);o.visible=false}
-  gfx.setRenderTarget(shot);gfx.render(world,eye);gfx.setRenderTarget(was)
+  around.map=shoot(across,head.size[1]*head.unit,head.el);above.value=shoot(across/2,deep,PI/2)
+  gfx.setRenderTarget(was)
   beyond.visible=true;loose.forEach((o,i)=>o.visible=shown[i])
-  around.map=shot.texture
  }
  return {
   surround,
@@ -169,9 +181,12 @@ export async function makeArea(buffer,cover=.45){
    const cy=cos(view.yaw),sy_=sin(view.yaw),cp=cos(view.pitch),sp=sin(view.pitch)
    const aim=V(view.x+sx*cy-sy*sy_*0,0,view.z-sx*sy_)
    aim.add(V(-sy_*sp,cp,-cy*sp).multiplyScalar(sy))
+   turned.value=min(1,(abs(Math.atan2(sin(view.yaw),cos(view.yaw)))+abs(view.pitch-head.el))*2.5)
+   beyond.position.y=.004+shelf*turned.value
+   if(shelf)beyond.userData.low.visible=turned.value>0
    // Brought nearer the eye without moving on screen, it hides the cut tops of whatever stands lower than `cover`.
    // Seen from another side nothing is cut there, so it settles back onto the ground.
-   near.value=cover/sin(head.el)/79.9*max(0,1-abs(view.yaw%(2*PI))*2.5)
+   near.value=cover/sin(head.el)/79.9*(1-turned.value)
    camera.position.set(aim.x+sy_*cp*30,aim.y+sp*30,aim.z+cy*cp*30);camera.lookAt(aim);camera.updateProjectionMatrix();camera.updateMatrixWorld()
    dusk.setRGB(1-night*.68,1-night*.58,1-night*.26);for(const m of plain)m.color.copy(m.userData.own).multiply(dusk);for(const m of lit)m.color.setScalar(1-night*.12)
    world.background.copy(sea).lerp(deepSea,night);sky.color.copy(dusk);lamp.intensity=.75*(1-night*.75)
