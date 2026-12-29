@@ -2471,7 +2471,7 @@ async function openPlace(i){
  const url=areaFiles[i],ask=++placeAsk;if(!url)return
  const since=performance.now()
  try{
-  const next=await load(url,bytes=>{early(crowdFiles[i]);return makeArea(bytes)}) // the place first, then its people
+  const next=await load(url,bytes=>{early(crowdFiles[i]);return makeArea(bytes,i===4?1.4:.45)}) // the place first, then its people
   if(crowdFiles[i])load(crowdFiles[i],bytes=>next.join(bytes)).then(()=>{
    if(place!==next)return
    dirty=true;next.crowd?.greet(time);early(figures[team.groups[i][0].id])
@@ -2482,6 +2482,7 @@ async function openPlace(i){
    if(ask!==placeAsk){next.dispose();return}
    if(gfx.compileAsync)await gfx.compileAsync(next.world,next.camera).catch(()=>{})
    if(ask!==placeAsk){next.dispose();return}
+   next.surround(gfx,thrifty?512:1024)
    place?.dispose();place=next;placeAt=i;dirty=true;place.crowd?.greet(time);if(place.crowd)early(figures[team.groups[i][0].id]);document.body.classList.add('inPlace');$('toMap').hidden=false;requestAnimationFrame(()=>requestAnimationFrame(()=>veil(false)))
   })
  }catch(e){console.warn('The detailed view could not load, so the map stays.',e)}
